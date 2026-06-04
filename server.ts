@@ -17,6 +17,8 @@ import {
   where
 } from "firebase/firestore";
 
+import { getStorage, ref, uploadString, getDownloadURL } from "firebase/storage";
+
 // Fix Node.js resolving localhost to IPv6 on some systems
 dns.setDefaultResultOrder("ipv4first");
 
@@ -37,13 +39,32 @@ if (!fs.existsSync(UPLOAD_DIR)) {
 // Serve uploaded files statically
 app.use("/uploads", express.static(UPLOAD_DIR));
 
-// Import Firebase Config from the workspace
-const firebaseConfigPath = path.join(process.cwd(), "firebase-applet-config.json");
-const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, "utf8"));
+// Robust path-finding helper for Vercel/local configs
+function getFirebaseConfig() {
+  const tryPaths = [
+    path.join(process.cwd(), "firebase-applet-config.json"),
+    path.join(__dirname, "firebase-applet-config.json"),
+    path.join(__dirname, "../firebase-applet-config.json"),
+    path.join(__dirname, "../../firebase-applet-config.json"),
+  ];
+  for (const p of tryPaths) {
+    if (fs.existsSync(p)) {
+      try {
+        return JSON.parse(fs.readFileSync(p, "utf8"));
+      } catch (e) {
+        console.error("Error parsing config at " + p, e);
+      }
+    }
+  }
+  throw new Error("Could not find firebase-applet-config.json configuration file.");
+}
+
+const firebaseConfig = getFirebaseConfig();
 
 // Initialize Firebase client sdk
 const firebaseApp = initializeApp(firebaseConfig);
 export const db = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
+export const storage = getStorage(firebaseApp);
 
 // Error Handling Infrastructure following Firebase Skill instructions
 enum OperationType {
@@ -369,22 +390,37 @@ app.delete("/api/forms/:id", async (req, res) => {
   }
 });
 
-// File upload endpoint (Local file persistence)
-app.post("/api/upload", (req, res) => {
+// File upload endpoint (Firebase Storage with automatic local filesystem upload fallback)
+app.post("/api/upload", async (req, res) => {
   const { fileName, fileType, base64Data } = req.body;
   if (!fileName || !base64Data) {
     return res.status(400).json({ error: "fileName and base64Data are required" });
   }
   try {
-    const buffer = Buffer.from(base64Data.split(",")[1] || base64Data, "base64");
     const safeName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-    const filePath = path.join(UPLOAD_DIR, safeName);
-    fs.writeFileSync(filePath, buffer);
-
-    const publicUrl = `/uploads/${safeName}`;
+    
+    // Attempt Firebase Storage persistent upload first (highly available, serverless-friendly)
+    const storageRef = ref(storage, `uploads/${safeName}`);
+    await uploadString(storageRef, base64Data, "data_url");
+    
+    const publicUrl = await getDownloadURL(storageRef);
+    console.log(`Uploaded file to Firebase Storage: ${safeName} -> ${publicUrl}`);
     res.json({ url: publicUrl });
   } catch (error: any) {
-    res.status(500).json({ error: "Failed to upload file: " + error.message });
+    console.warn("Firebase Storage failed, trying local uploads folder fallback:", error);
+    try {
+      const buffer = Buffer.from(base64Data.split(",")[1] || base64Data, "base64");
+      const safeName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+      const filePath = path.join(UPLOAD_DIR, safeName);
+      fs.writeFileSync(filePath, buffer);
+
+      const publicUrl = `/uploads/${safeName}`;
+      console.log(`Local fallback upload completed: ${publicUrl}`);
+      res.json({ url: publicUrl });
+    } catch (localErr: any) {
+      console.error("Local upload fallback failed too:", localErr);
+      res.status(500).json({ error: "Failed to upload file to both Storage and Local: " + error.message });
+    }
   }
 });
 
@@ -657,30 +693,37 @@ function parseCSVLine(line: string) {
 
 
 // --- VITE MIDDLEWARE SETUP ---
-async function startServer() {
-  // Validate connectivity first
-  await testConnection();
-  
-  // Seed database
-  await seedFirestore();
+// Dynamic bootstrapping for Vercel vs Local
+if (process.env.VERCEL) {
+  // If running as a serverless function on Vercel, start connection & database seed on initialization
+  testConnection();
+  seedFirestore();
+} else {
+  // On local or container mode, boot the HTTP listener and mount Vite dev server/static files
+  async function startServer() {
+    await testConnection();
+    await seedFirestore();
 
-  if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa"
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    if (process.env.NODE_ENV !== "production") {
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: "spa"
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.join(process.cwd(), "dist");
+      app.use(express.static(distPath));
+      app.get("*", (req, res) => {
+        res.sendFile(path.join(distPath, "index.html"));
+      });
+    }
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server is running at http://0.0.0.0:${PORT}`);
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server is running at http://0.0.0.0:${PORT}`);
-  });
+  startServer();
 }
 
-startServer();
+export default app;
