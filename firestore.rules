@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global safety net - default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    // Core helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Forms collection
+    match /forms/{formId} {
+      allow read: if true; // Publicly readable so responders can load voting parameters
+      allow create, update: if true; // Allow layout adjustments
+      allow delete: if true;
+    }
+
+    // Responses collection
+    match /responses/{responseId} {
+      allow read: if true; // Needed to compute real-time statistics/results
+      allow create, update: if true; // Responders can submit votes
+      allow delete: if true;
+    }
+
+    // B2B Meeting Sheets collection
+    match /b2b_meetings/{sheetId} {
+      allow read, write: if true; // Admins can manage matched spreadsheets and meetings
+    }
+  }
+}

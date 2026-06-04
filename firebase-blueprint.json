@@ -1,0 +1,69 @@
+{
+  "entities": {
+    "Form": {
+      "title": "Form",
+      "description": "An interactive multi-candidate voting form with category groupings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Form unique ID." },
+        "creatorId": { "type": "string", "description": "Unique user ID of the creator." },
+        "title": { "type": "string", "description": "Form display title." },
+        "description": { "type": "string", "description": "Form subtitle or description text." },
+        "bannerImageUrl": { "type": "string", "description": "URL to top visual banner image." },
+        "backgroundMusicUrl": { "type": "string", "description": "Optional background audio URL." },
+        "allowChangeAnswers": { "type": "boolean", "description": "Whether voters can re-submit responses." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ISO timestamp of creation." },
+        "categories": {
+          "type": "array",
+          "description": "The category entries for dynamic multi-step matching."
+        }
+      },
+      "required": ["id", "title", "createdAt", "categories"]
+    },
+    "Response": {
+      "title": "Response",
+      "description": "A single voter's completed answers/selections inside a form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Combined key formId_responderEmail to ensure unique ballot." },
+        "formId": { "type": "string", "description": "Associated Form ID." },
+        "responderName": { "type": "string", "description": "Display name of the responder." },
+        "responderEmail": { "type": "string", "description": "Lowercased verified email of the voter." },
+        "completedAnswers": { "type": "object", "description": "Voted candidate mapping per category." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "ISO timestamp of response update." }
+      },
+      "required": ["id", "formId", "responderName", "responderEmail", "completedAnswers", "updatedAt"]
+    },
+    "B2BMeetingSheet": {
+      "title": "B2BMeetingSheet",
+      "description": "A dynamic B2B matchmaking session linking Exhibitors and Buyers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "B2B Sheet document ID." },
+        "userId": { "type": "string", "description": "Owner userId." },
+        "spreadsheetId": { "type": "string", "description": "Google Sheet isolated key ID." },
+        "title": { "type": "string", "description": "Descriptive title of the pairing session." },
+        "sheetUrl": { "type": "string", "description": "Direct link or mapped Google Sheet URL." },
+        "customColumns": { "type": "array", "description": "Parsed list of all active columns inside the spreadsheet." },
+        "mappings": { "type": "object", "description": "Defined keys representing index associations." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ISO timestamp of creation." },
+        "rows": { "type": "array", "description": "Array of raw B2BMeetingRow matches." }
+      },
+      "required": ["id", "title", "sheetUrl", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/forms/{formId}": {
+      "schema": "Form",
+      "description": "Collection storing voting layouts and categories."
+    },
+    "/responses/{responseId}": {
+      "schema": "Response",
+      "description": "Collection storing ballot responses."
+    },
+    "/b2b_meetings/{sheetId}": {
+      "schema": "B2BMeetingSheet",
+      "description": "Collection storing Google Sheets pairing connections."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FormX Matchmaker",
+  "description": "Next-Generation Interactive Forms, Dynamic Responder Re-Ordering, and B2B Meeting Sheet Automation Engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
