@@ -34,5 +34,10 @@ service cloud.firestore {
     match /b2b_meetings/{sheetId} {
       allow read, write: if true; // Admins can manage matched spreadsheets and meetings
     }
+
+    // Leads collection
+    match /leads/{leadId} {
+      allow read, write: if true; // Admins and booth staff can capture, update and read leads
+    }
   }
 }

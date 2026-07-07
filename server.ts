@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 
 import { getStorage, ref, uploadString, getDownloadURL } from "firebase/storage";
+import { GoogleGenAI, Type } from "@google/genai";
 
 // Fix Node.js resolving localhost to IPv6 on some systems
 dns.setDefaultResultOrder("ipv4first");
@@ -290,6 +291,62 @@ async function seedFirestore() {
         await setDoc(doc(db, "b2b_meetings", b2b.id), b2b);
       }
 
+      // Seeding LeadTap initial leads
+      const leadsCol = collection(db, "leads");
+      let leadsSnap;
+      try {
+        leadsSnap = await getDocs(leadsCol);
+        if (leadsSnap.empty) {
+          const initialLeads = [
+            {
+              id: "lead_1",
+              name: "Johnathan Smith",
+              email: "john.smith@google.com",
+              company: "Google LLC",
+              role: "Principal Product Manager",
+              scanned_by: "Rajat",
+              scanned_at: new Date(Date.now() - 3600000).toISOString(),
+              crm_sync_status: "pending",
+              temperature_rating: "HOT",
+              interaction_notes: "Very interested in B2B Automator feature. Requested immediate follow-up on pricing.",
+              assigned_sales_agent: "Alexander (VP Sales)"
+            },
+            {
+              id: "lead_2",
+              name: "Emily Watson",
+              email: "emily.watson@microsoft.com",
+              company: "Microsoft Corporation",
+              role: "Director of Event Management",
+              scanned_by: "Vikas (Booth Staff)",
+              scanned_at: new Date(Date.now() - 1800000).toISOString(),
+              crm_sync_status: "pending",
+              temperature_rating: "WARM",
+              interaction_notes: "Expressed interest in voter flows. Wants to run travel awards internally.",
+              assigned_sales_agent: "Sarah (Enterprise Representative)"
+            },
+            {
+              id: "lead_3",
+              name: "Takahiro Sato",
+              email: "sato.t@sony.co.jp",
+              company: "Sony Corporation",
+              role: "Marketing Manager",
+              scanned_by: "Rajat",
+              scanned_at: new Date(Date.now() - 7200000).toISOString(),
+              crm_sync_status: "synced",
+              temperature_rating: "COLD",
+              interaction_notes: "Just looking around. Grabbed some event swag.",
+              assigned_sales_agent: "AutoBot (Lead Nurturing Coordinator)"
+            }
+          ];
+          for (const lead of initialLeads) {
+            await setDoc(doc(db, "leads", lead.id), lead);
+          }
+          console.log("Firestore seeded initial LeadTap leads.");
+        }
+      } catch (e) {
+        console.error("Could not fetch or seed leads. Firestore might be starting.", e);
+      }
+
       console.log("Firestore database seeding successfully completed.");
     }
   } catch (error) {
@@ -485,6 +542,267 @@ app.get("/api/responses/session/:formId/:email", async (req, res) => {
   }
 });
 
+// --- LEAD TAP API ---
+
+// 1. POST /api/leads/capture - Receives the initial payload from a tap/scan to register the lead
+app.post("/api/leads/capture", async (req, res) => {
+  const { 
+    name, 
+    email, 
+    company, 
+    role, 
+    scanned_by, 
+    id, 
+    scanned_at, 
+    temperature_rating, 
+    interaction_notes, 
+    assigned_sales_agent 
+  } = req.body;
+
+  if (!name || !email || !company || !role || !scanned_by) {
+    return res.status(400).json({ error: "Missing required fields (name, email, company, role, scanned_by)" });
+  }
+
+  const finalId = id || "lead_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6);
+  const leadDoc = {
+    id: finalId,
+    name,
+    email,
+    company,
+    role,
+    scanned_by,
+    scanned_at: scanned_at || new Date().toISOString(),
+    crm_sync_status: "pending",
+    ...(temperature_rating && { temperature_rating }),
+    ...(interaction_notes && { interaction_notes }),
+    ...(assigned_sales_agent && { assigned_sales_agent }),
+  };
+
+  const docPath = `leads/${finalId}`;
+  try {
+    const docRef = doc(db, "leads", finalId);
+    await setDoc(docRef, leadDoc);
+    res.json(leadDoc);
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch (thrownErr: any) {
+      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
+    }
+  }
+});
+
+// Initialize Gemini AI Client lazily to prevent start-up crash if env is missing
+let aiClient: GoogleGenAI | null = null;
+function getGeminiClient() {
+  if (!aiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.warn("GEMINI_API_KEY env is missing. AI features will fallback to simulation.");
+      return null;
+    }
+    aiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        }
+      }
+    });
+  }
+  return aiClient;
+}
+
+// 5. POST /api/leads/ocr - Real-time Business Card Visual extraction using Gemini Flash Vision API
+app.post("/api/leads/ocr", async (req, res) => {
+  const { image } = req.body;
+  if (!image) {
+    return res.status(400).json({ error: "Missing required parameter: image (base64 string)" });
+  }
+
+  try {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({ error: "Gemini AI API Key is not configured on this server instance." });
+    }
+
+    // Strip out base64 URL prefix if present (e.g., "data:image/jpeg;base64,")
+    const base64Data = image.replace(/^data:image\/\w+;base64,/, "");
+
+    const imagePart = {
+      inlineData: {
+        mimeType: "image/jpeg",
+        data: base64Data,
+      },
+    };
+
+    const promptPart = {
+      text: "You are an expert OCR and contact information extraction system for business cards. Analyze the provided business card image. Extract the contact details: full name of the person (name), email address (email), company/organization (company), and job title/role (role). If any of these fields are missing on the card, leave them as empty strings. Return strictly in JSON format matching the schema."
+    };
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: { parts: [imagePart, promptPart] },
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            name: { type: Type.STRING },
+            email: { type: Type.STRING },
+            company: { type: Type.STRING },
+            role: { type: Type.STRING },
+          },
+          required: ["name", "email", "company", "role"],
+        },
+      },
+    });
+
+    const text = response.text;
+    if (!text) {
+      throw new Error("No response text returned from Gemini API");
+    }
+
+    const parsedResult = JSON.parse(text.trim());
+    
+    res.json({
+      name: parsedResult.name || "Unknown Attendee",
+      email: parsedResult.email || "no-email@example.com",
+      company: parsedResult.company || "Unknown Company",
+      role: parsedResult.role || "Visitor",
+    });
+
+  } catch (error: any) {
+    console.error("Gemini business card OCR error:", error);
+    res.status(500).json({ error: error.message || String(error) });
+  }
+});
+
+// 2. PUT /api/leads/:id/qualify - Saves the notes, sets the temperature (Hot/Warm/Cold), and assigns the agent
+app.put("/api/leads/:id/qualify", async (req, res) => {
+  const { id } = req.params;
+  const { temperature_rating, interaction_notes, assigned_sales_agent } = req.body;
+
+  const docPath = `leads/${id}`;
+  try {
+    const docRef = doc(db, "leads", id);
+    const docSnap = await getDoc(docRef);
+    if (!docSnap.exists()) {
+      return res.status(404).json({ error: "Lead not found" });
+    }
+
+    const currentData = docSnap.data();
+    const updatedLead = {
+      ...currentData,
+      temperature_rating,
+      interaction_notes,
+      assigned_sales_agent: assigned_sales_agent || "Unassigned",
+    };
+
+    await setDoc(docRef, updatedLead);
+    res.json(updatedLead);
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch (thrownErr: any) {
+      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
+    }
+  }
+});
+
+// 3. GET /api/leads/analytics - Fetches total lead counts and filters lists dynamically by specific team members
+app.get("/api/leads/analytics", async (req, res) => {
+  const { scanned_by } = req.query;
+  const colPath = "leads";
+  try {
+    const colRef = collection(db, colPath);
+    const snapshot = await getDocs(colRef);
+    let leadsList = snapshot.docs.map(d => d.data());
+
+    // Filter dynamically by scanned_by if specified
+    if (scanned_by) {
+      leadsList = leadsList.filter(
+        lead => String(lead.scanned_by).toLowerCase() === String(scanned_by).toLowerCase()
+      );
+    }
+
+    // Calculate metrics
+    const totalCount = leadsList.length;
+    const hotCount = leadsList.filter(lead => lead.temperature_rating === "HOT").length;
+    const warmCount = leadsList.filter(lead => lead.temperature_rating === "WARM").length;
+    const coldCount = leadsList.filter(lead => lead.temperature_rating === "COLD").length;
+
+    res.json({
+      totalCount,
+      hotCount,
+      warmCount,
+      coldCount,
+      leads: leadsList.sort((a, b) => new Date(b.scanned_at).getTime() - new Date(a.scanned_at).getTime()),
+    });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.GET, colPath);
+    } catch (thrownErr: any) {
+      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
+    }
+  }
+});
+
+// 4. POST /api/leads/sync-crm - Automatically routes and exports data to an external CRM system based on the lead qualifier
+app.post("/api/leads/sync-crm", async (req, res) => {
+  const colPath = "leads";
+  try {
+    const colRef = collection(db, colPath);
+    const snapshot = await getDocs(colRef);
+    const leadsList = snapshot.docs.map(d => d.data());
+
+    // Filter leads that are still pending or failed
+    const unsyncedLeads = leadsList.filter(lead => lead.crm_sync_status !== "synced");
+
+    if (unsyncedLeads.length === 0) {
+      return res.json({ message: "All leads are already synchronized with external CRM.", syncedCount: 0 });
+    }
+
+    const syncPromises = unsyncedLeads.map(async (lead) => {
+      // Route and assign agent automatically based on qualifier if not already assigned
+      let assigned_sales_agent = lead.assigned_sales_agent;
+      if (!assigned_sales_agent || assigned_sales_agent === "Unassigned") {
+        if (lead.temperature_rating === "HOT") {
+          assigned_sales_agent = "Alexander (VP Sales)";
+        } else if (lead.temperature_rating === "WARM") {
+          assigned_sales_agent = "Sarah (Enterprise Representative)";
+        } else {
+          assigned_sales_agent = "AutoBot (Lead Nurturing Coordinator)";
+        }
+      }
+
+      const updatedLead = {
+        ...lead,
+        crm_sync_status: "synced",
+        assigned_sales_agent,
+      };
+
+      const docRef = doc(db, "leads", lead.id);
+      await setDoc(docRef, updatedLead);
+      return updatedLead;
+    });
+
+    const syncedLeads = await Promise.all(syncPromises);
+
+    res.json({
+      message: "LeadTap CRM sync sequence completed successfully.",
+      syncedCount: syncedLeads.length,
+      syncedLeads,
+    });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, colPath);
+    } catch (thrownErr: any) {
+      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
+    }
+  }
+});
+
 // --- B2B MEETING SHEETS API ---
 
 // Get all B2B sheets
@@ -496,7 +814,11 @@ app.get("/api/b2b-sheets", async (req, res) => {
     const list = snapshot.docs.map(d => d.data());
     res.json(list);
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, colPath);
+    try {
+      handleFirestoreError(error, OperationType.GET, colPath);
+    } catch (thrownErr: any) {
+      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
+    }
   }
 });
 

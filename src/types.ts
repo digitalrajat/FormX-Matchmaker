@@ -56,3 +56,20 @@ export interface B2BMeetingRow {
   role: string;
   notes?: string;
 }
+
+export type TemperatureRating = "HOT" | "WARM" | "COLD";
+
+export interface LeadDocument {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  role: string;
+  scanned_by: string; // Booth staff ID or email
+  scanned_at: string; // Timestamp
+  crm_sync_status: "pending" | "synced" | "failed";
+  temperature_rating?: TemperatureRating;
+  interaction_notes?: string;
+  assigned_sales_agent?: string;
+}
+

@@ -7,6 +7,7 @@ interface AdminDashboardProps {
   onSelectB2B: (sheetId: string) => void;
   onCreateNewForm: () => void;
   onCreateNewB2B: () => void;
+  onSelectLeadTap: () => void;
 }
 
 export default function AdminDashboard({
@@ -14,6 +15,7 @@ export default function AdminDashboard({
   onSelectB2B,
   onCreateNewForm,
   onCreateNewB2B,
+  onSelectLeadTap,
 }: AdminDashboardProps) {
   const [forms, setForms] = useState<FormDocument[]>([]);
   const [b2bSheets, setB2bSheets] = useState<B2BMeetingSheetDocument[]>([]);
@@ -250,6 +252,27 @@ export default function AdminDashboard({
 
           {/* B2B Automation Column (Takes 1 column) */}
           <div className="space-y-6">
+            {/* LeadTap Portal Card */}
+            <div 
+              onClick={onSelectLeadTap}
+              className="glass-panel text-white rounded-2xl p-6 relative overflow-hidden border border-rose-500/20 bg-rose-950/10 hover:border-rose-500/40 cursor-pointer transition-all duration-300 animate-fade-in group hover:shadow-lg hover:shadow-rose-500/5 hover:-translate-y-0.5"
+            >
+              <div className="absolute right-0 bottom-0 translate-x-1/4 translate-y-1/4 opacity-10">
+                <Sparkles className="h-32 w-32 text-rose-500" />
+              </div>
+              <h3 className="font-bold text-lg mb-2 flex items-center gap-2 text-rose-350">
+                LeadTap Scanner
+                <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black uppercase tracking-wider animate-pulse">Phygital Live</span>
+              </h3>
+              <p className="text-slate-350 text-xs font-body mb-4">
+                Capture and qualify event leads instantly with simulated NFC badge taps, set temperatures, and export directly to CRM pipelines.
+              </p>
+              <div className="flex items-center justify-between text-xs font-bold text-rose-300 pt-1.5 border-t border-white/5">
+                <span>Enter LeadTap Portal</span>
+                <span className="group-hover:translate-x-1 transition-transform">→</span>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white flex items-center gap-1.5">
                 <FileText className="h-5 w-5 text-indigo-400" />

@@ -50,6 +50,25 @@
         "rows": { "type": "array", "description": "Array of raw B2BMeetingRow matches." }
       },
       "required": ["id", "title", "sheetUrl", "createdAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "A scanned lead from physical badge interaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Lead ID." },
+        "name": { "type": "string", "description": "Attendee full name." },
+        "email": { "type": "string", "description": "Attendee email address." },
+        "company": { "type": "string", "description": "Attendee company name." },
+        "role": { "type": "string", "description": "Attendee professional title/role." },
+        "scanned_by": { "type": "string", "description": "Staff ID or email." },
+        "scanned_at": { "type": "string", "format": "date-time", "description": "ISO timestamp of scan." },
+        "crm_sync_status": { "type": "string", "enum": ["pending", "synced", "failed"] },
+        "temperature_rating": { "type": "string", "enum": ["HOT", "WARM", "COLD"] },
+        "interaction_notes": { "type": "string" },
+        "assigned_sales_agent": { "type": "string" }
+      },
+      "required": ["id", "name", "email", "company", "role", "scanned_by", "scanned_at", "crm_sync_status"]
     }
   },
   "firestore": {
@@ -64,6 +83,10 @@
     "/b2b_meetings/{sheetId}": {
       "schema": "B2BMeetingSheet",
       "description": "Collection storing Google Sheets pairing connections."
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Collection storing physical badge leads captured."
     }
   }
 }

@@ -748,7 +748,7 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
           </div>
           
           <div style="border-top: 1px solid #cbd5e1; padding-top: 8px; margin-top: 12px; font-size: 9px; font-family: 'JetBrains Mono', monospace; color: #94a3b8; display: flex; justify-content: space-between; align-items: center;">
-            <span>Generated via FormX B2B Automator</span>
+            <span>Generated via Desire Events B2B Automator</span>
             <span>Page 1 of 1</span>
           </div>
         </div>
@@ -1417,7 +1417,7 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
             
             <div className="space-y-1">
               <span className="text-[10px] font-black uppercase tracking-widest text-indigo-400 font-mono">
-                FormX PDF Export Service
+                Desire Events PDF Export Service
               </span>
               <h3 className="text-xl font-black text-white uppercase tracking-tight">
                 Combined {isPrinting}s Booklet
@@ -1691,7 +1691,7 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                   {/* Standard page bottom footer details */}
                   <div className="border-t-2 border-slate-200 pt-3 text-[10px] font-mono text-slate-400 flex justify-between items-center bg-white">
                     <span>
-                      Matchmaking generated dynamically via **FormX B2B Automator**
+                      Matchmaking generated dynamically via **Desire Events B2B Automator**
                     </span>
                     <span className="font-bold">
                       Page 1 of 1
