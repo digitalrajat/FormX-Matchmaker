@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { FormDocument, ResponseDocument } from "../types";
-import { ArrowLeft, User, Mail, Sparkles, Check, Play, ChevronRight, HelpCircle, AlertCircle, RefreshCw, Star } from "lucide-react";
+import { ArrowLeft, User, Mail, Sparkles, Check, Play, ChevronRight, HelpCircle, AlertCircle, RefreshCw, Star, X, ExternalLink } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import AudioEqualizer from "./AudioEqualizer";
 
@@ -33,6 +33,10 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
   // Loading existing responder session
   const [loadingSession, setLoadingSession] = useState(false);
+
+  // Thank You Popup Modal State
+  const [showThankYouModal, setShowThankYouModal] = useState(false);
+  const [hasTriggeredAutoModal, setHasTriggeredAutoModal] = useState(false);
 
   // Fetch target form config on boot
   useEffect(() => {
@@ -89,7 +93,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
   // Submit candidate selection
   const handleVoteSubmission = async () => {
-    if (!activeCategoryId || !activeResponse) return;
+    if (!activeCategoryId || !activeResponse || !form) return;
 
     const type = activeCategory?.type || "vote";
     let answerString = "";
@@ -120,6 +124,11 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
       // Optimistic state update
       setActiveResponse(updatedResponse);
 
+      // Check if this vote completes all categories
+      const totalCategoriesCount = form.categories?.length || 0;
+      const answeredCategoriesCount = Object.keys(newAnswers).length;
+      const isComplete = answeredCategoriesCount === totalCategoriesCount && totalCategoriesCount > 0;
+
       // Post update to full-stack API
       const res = await fetch("/api/responses", {
         method: "POST",
@@ -143,6 +152,14 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
       setTextValue("");
       setRatingValue(0);
       setFlowState("index");
+
+      // Auto-trigger Thank You popup if fully completed
+      if (isComplete && (form.thankYouPopup?.enabled ?? true)) {
+        setTimeout(() => {
+          setShowThankYouModal(true);
+          setHasTriggeredAutoModal(true);
+        }, 400);
+      }
     } catch (e) {
       console.error("Failed to commit response", e);
     }
@@ -154,10 +171,58 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
   const activeCategory = form?.categories.find(c => c.id === activeCategoryId);
 
+  // Dynamic Theme Colors
+  const primaryColor = form?.theme?.primaryColor || "#6366f1";
+  const secondaryColor = form?.theme?.secondaryColor || "#ec4899";
+  const backgroundColor = form?.theme?.backgroundColor || "#090d16";
+
+  const thankYouConfig = form?.thankYouPopup || {
+    enabled: true,
+    title: "🎉 Thank You For Voting!",
+    message: "Your responses have been securely recorded. Thank you for participating and making your voice heard!",
+    showCtaButton: true,
+    ctaText: "Visit Official Event Website",
+    ctaLink: "https://desireevents.in",
+    openInNewTab: true,
+  };
+
+  const getValidUrl = (url?: string) => {
+    if (!url || !url.trim() || url === "#") return "#";
+    const trimmed = url.trim();
+    if (/^[a-zA-Z][a-zA-Z\d+\-.]*?:/i.test(trimmed)) {
+      return trimmed;
+    }
+    return `https://${trimmed}`;
+  };
+
+  // Auto trigger Thank You Modal if returning user already completed everything
+  useEffect(() => {
+    if (
+      flowState === "index" &&
+      activeResponse &&
+      form &&
+      !hasTriggeredAutoModal &&
+      (form.thankYouPopup?.enabled ?? true)
+    ) {
+      const totalCount = form.categories?.length || 0;
+      const answered = Object.keys(activeResponse.completedAnswers || {}).length;
+      if (totalCount > 0 && answered === totalCount) {
+        setShowThankYouModal(true);
+        setHasTriggeredAutoModal(true);
+      }
+    }
+  }, [flowState, activeResponse, form, hasTriggeredAutoModal]);
+
   if (loadingForm) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white p-6">
-        <div className="h-10 w-10 border-4 border-indigo-500 border-t-transparent animate-spin rounded-full mb-4" />
+      <div
+        className="min-h-screen flex flex-col items-center justify-center text-white p-6"
+        style={{ backgroundColor }}
+      >
+        <div
+          className="h-10 w-10 border-4 border-t-transparent animate-spin rounded-full mb-4"
+          style={{ borderColor: `${primaryColor} transparent ${primaryColor} ${primaryColor}` }}
+        />
         <p className="font-semibold text-slate-300">Summoning interactive canvas...</p>
       </div>
     );
@@ -165,8 +230,11 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
   if (!form) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white p-6 text-center">
-        <AlertCircle className="h-12 w-12 text-rose-550 mb-4" />
+      <div
+        className="min-h-screen flex flex-col items-center justify-center text-white p-6 text-center"
+        style={{ backgroundColor: "#0c0a09" }}
+      >
+        <AlertCircle className="h-12 w-12 text-rose-500 mb-4" />
         <h2 className="text-xl font-bold">Design Unavailable</h2>
         <p className="text-slate-400 mt-2 max-w-sm">
           The requested Form link is invalid or has been permanently removed by the event moderator.
@@ -180,8 +248,6 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
   const sortedCategories = [...(form.categories || [])].sort((a, b) => {
     const aAnswered = activeResponse?.completedAnswers?.[a.id] ? 1 : 0;
     const bAnswered = activeResponse?.completedAnswers?.[b.id] ? 1 : 0;
-    // Ascending by completed state (0 is unfinished, 1 is finished)
-    // This places 0 (unanswered) above 1 (answered)
     return aAnswered - bAnswered;
   });
 
@@ -191,18 +257,27 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
   return (
     <div
-      className="min-h-screen relative flex flex-col justify-between overflow-x-hidden"
+      className="min-h-screen relative flex flex-col justify-between overflow-x-hidden text-slate-100"
       style={{
-        backgroundImage: form.bannerImageUrl ? `linear-gradient(to bottom, rgba(15, 23, 42, 0.6), rgba(15, 23, 42, 0.95)), url(${form.bannerImageUrl})` : undefined,
+        backgroundColor,
+        backgroundImage: form.bannerImageUrl
+          ? `linear-gradient(to bottom, ${backgroundColor}aa, ${backgroundColor}f5), url(${form.bannerImageUrl})`
+          : `radial-gradient(circle at 50% 0%, ${primaryColor}25 0%, transparent 65%), radial-gradient(circle at 50% 100%, ${secondaryColor}15 0%, transparent 70%)`,
         backgroundSize: "cover",
         backgroundPosition: "center",
-        backgroundAttachment: "fixed"
+        backgroundAttachment: "fixed",
       }}
     >
       {/* Floating navigation header / Music Player */}
-      <header className="z-10 backdrop-blur-md bg-slate-900/45 border-b border-white/10 px-4 sm:px-6 py-4 flex items-center justify-between">
+      <header className="z-10 backdrop-blur-md bg-black/40 border-b border-white/10 px-4 sm:px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-extrabold shadow">
+          <div
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-white font-extrabold shadow"
+            style={{
+              background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+              boxShadow: `0 2px 10px ${primaryColor}50`,
+            }}
+          >
             D
           </div>
           <span className="font-bold text-white text-sm sm:text-base font-display">Desire Events</span>
@@ -217,7 +292,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
           {onBackToAdmin && (
             <button
               onClick={onBackToAdmin}
-              className="text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/10 px-3 py-1.5 rounded-full"
+              className="text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/10 px-3 py-1.5 rounded-full transition-all cursor-pointer"
             >
               Back to Creator Portal
             </button>
@@ -238,9 +313,19 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.4 }}
               className="w-full max-w-xl bg-slate-950/90 border border-white/15 rounded-3xl p-8 text-center space-y-6 shadow-2xl backdrop-blur-xl"
+              style={{
+                boxShadow: `0 20px 50px -10px ${primaryColor}30`,
+              }}
             >
-              <div className="h-16 w-16 bg-white/10 text-indigo-450 border border-white/15 rounded-2xl flex items-center justify-center mx-auto">
-                <Sparkles className="h-8 w-8 text-indigo-400" />
+              <div
+                className="h-16 w-16 rounded-2xl flex items-center justify-center mx-auto border"
+                style={{
+                  backgroundColor: `${primaryColor}20`,
+                  borderColor: `${primaryColor}40`,
+                  color: primaryColor,
+                }}
+              >
+                <Sparkles className="h-8 w-8" style={{ color: primaryColor }} />
               </div>
 
               <div className="space-y-2">
@@ -248,20 +333,31 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                   {form.title}
                 </h2>
                 {form.description && (
-                  <p className="text-sm text-slate-100 font-body max-w-md mx-auto leading-relaxed">
+                  <p className="text-sm text-slate-200 font-body max-w-md mx-auto leading-relaxed">
                     {form.description}
                   </p>
                 )}
               </div>
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-[11px] font-black text-indigo-300 uppercase tracking-widest">
+              <div
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-widest border"
+                style={{
+                  backgroundColor: `${primaryColor}15`,
+                  borderColor: `${primaryColor}35`,
+                  color: primaryColor,
+                }}
+              >
                 <Check className="h-3.5 w-3.5 animate-pulse" /> Secret ballot — results are hidden
               </div>
 
               <div className="pt-4">
                 <button
                   onClick={handleStartVotingClick}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-indigo-600 hover:bg-indigo-550 text-white font-bold text-base rounded-full transition-all duration-200 shadow-md group cursor-pointer"
+                  style={{
+                    background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                    boxShadow: `0 4px 20px ${primaryColor}50`,
+                  }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 text-white font-bold text-base rounded-full transition-all duration-200 hover:scale-102 group cursor-pointer shadow-lg"
                 >
                   Start voting
                   <ChevronRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
@@ -278,21 +374,24 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
               className="w-full max-w-md bg-slate-950/90 border border-white/15 rounded-3xl p-8 space-y-6 shadow-2xl backdrop-blur-xl"
+              style={{
+                boxShadow: `0 20px 50px -10px ${primaryColor}30`,
+              }}
             >
               <div className="space-y-1">
                 <h3 className="font-black text-white text-2xl font-display">
                   Who is voting?
                 </h3>
-                <p className="text-xs text-slate-200">
+                <p className="text-xs text-slate-300">
                   Provide your email address to authenticate your session and securely synchronize your progress.
                 </p>
               </div>
 
               <form onSubmit={handleIdentitySubmit} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black tracking-wider uppercase text-slate-200 block">Your Name</label>
+                  <label className="text-[10px] font-black tracking-wider uppercase text-slate-300 block">Your Name</label>
                   <div className="relative">
-                    <User className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-slate-300" />
+                    <User className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-slate-400" />
                     <input
                       type="text"
                       required
@@ -305,9 +404,9 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black tracking-wider uppercase text-slate-200 block">Email address</label>
+                  <label className="text-[10px] font-black tracking-wider uppercase text-slate-300 block">Email address</label>
                   <div className="relative">
-                    <Mail className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-slate-300" />
+                    <Mail className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-slate-400" />
                     <input
                       type="email"
                       required
@@ -323,46 +422,58 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                   <button
                     type="button"
                     onClick={() => setFlowState("splash")}
-                    className="flex-1 py-3 text-center border border-white/10 text-slate-300 font-bold rounded-xl text-xs hover:bg-white/5 cursor-pointer"
+                    className="flex-1 py-3 text-center border border-white/10 text-slate-300 font-bold rounded-xl text-xs hover:bg-white/5 cursor-pointer transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submittingIdentity}
-                    className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-550 disabled:bg-slate-700 text-white font-bold rounded-xl text-xs transition-all cursor-pointer shadow"
+                    style={{
+                      background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                    }}
+                    className="flex-1 py-3 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-all cursor-pointer shadow"
                   >
                     {submittingIdentity ? "Syncing..." : "Enter Ballot"}
                   </button>
                 </div>
               </form>
             </motion.div>
-          )}          {/* SCREEN 3: CATEGORIES ORDERED BOARD (THE HEART OF THE ENGINE) */}
+          )}
+
+          {/* SCREEN 3: CATEGORIES ORDERED BOARD (THE HEART OF THE ENGINE) */}
           {flowState === "index" && activeResponse && (
             <motion.div
               key="index"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="w-full max-w-2xl bg-slate-950/90 border border-white/15 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl backdrop-blur-xl"
+              style={{
+                boxShadow: `0 20px 50px -10px ${primaryColor}25`,
+              }}
             >
               {/* Voter ID bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-white/10 gap-2">
                 <div>
                   <h3 className="font-extrabold text-white text-xl font-display">{form.title}</h3>
-                  <p className="text-xs text-slate-200 font-semibold mt-1">
-                    Voting as <span className="text-indigo-300 font-bold">{activeResponse.responderEmail}</span>
+                  <p className="text-xs text-slate-300 font-semibold mt-1">
+                    Voting as <span className="font-bold" style={{ color: primaryColor }}>{activeResponse.responderEmail}</span>
                   </p>
                 </div>
                 
                 {/* Progress Circle bar */}
                 <div className="text-right shrink-0">
-                  <span className="text-xs font-mono font-black text-indigo-300">
+                  <span className="text-xs font-mono font-black" style={{ color: primaryColor }}>
                     {answeredCount} / {totalCategories} completed
                   </span>
                   <div className="w-40 h-2 bg-white/10 rounded-full mt-1.5 overflow-hidden border border-white/5">
                     <div
-                      className="bg-indigo-650 h-full rounded-full transition-all duration-500 shadow-glow"
-                      style={{ width: `${completionRatio}%` }}
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${completionRatio}%`,
+                        background: `linear-gradient(90deg, ${primaryColor}, ${secondaryColor})`,
+                        boxShadow: `0 0 10px ${primaryColor}80`,
+                      }}
                     />
                   </div>
                 </div>
@@ -400,7 +511,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                       className={`p-5 rounded-2xl border transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-4 relative overflow-hidden ${
                         hasVoted
                           ? "bg-emerald-500/10 border-emerald-500/30"
-                          : "bg-white/10 border-white/15 hover:border-indigo-400/50 hover:bg-white/15"
+                          : "bg-white/10 border-white/15 hover:border-white/30 hover:bg-white/15"
                       }`}
                     >
                       {/* Left category details */}
@@ -416,7 +527,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                           )}
                         </div>
                         {category.description && (
-                          <p className={`text-xs font-body leading-relaxed max-w-md ${hasVoted ? "text-slate-300" : "text-slate-200"}`}>
+                          <p className={`text-xs font-body leading-relaxed max-w-md ${hasVoted ? "text-slate-400" : "text-slate-300"}`}>
                             {category.description}
                           </p>
                         )}
@@ -451,7 +562,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                               Change Answer
                             </button>
                           ) : (
-                            <div className="text-center text-xs text-slate-450 font-bold py-2 select-none">
+                            <div className="text-center text-xs text-slate-500 font-bold py-2 select-none">
                               Completed Block
                             </div>
                           )
@@ -466,7 +577,10 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                               setRatingValue(0);
                               setFlowState("vote");
                             }}
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-550 text-white font-bold text-xs rounded-xl transition-all hover:scale-103 cursor-pointer"
+                            style={{
+                              background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                            }}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-white font-bold text-xs rounded-xl transition-all hover:scale-103 cursor-pointer shadow"
                           >
                             Answer now
                             <ChevronRight className="h-3.5 w-3.5" />
@@ -480,15 +594,30 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
               {/* Success gate display */}
               {answeredCount === totalCategories && totalCategories > 0 && (
-                <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-5 text-center flex flex-col items-center gap-2">
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 text-center flex flex-col items-center gap-3">
                   <div className="h-10 w-10 bg-emerald-500 text-white rounded-full flex items-center justify-center shadow">
-                    <Check className="h-3.5 w-3.5 animate-ping absolute" />
-                    <Check className="h-3.5 w-3.5 relative" />
+                    <Check className="h-4 w-4" />
                   </div>
-                  <h4 className="font-bold text-emerald-300 text-sm">Perfect Completion!</h4>
-                  <p className="text-xs text-emerald-400 font-body max-w-sm leading-relaxed">
-                    You have successfully completed all category polls. Your answers are registered and locked securely.
-                  </p>
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-emerald-300 text-sm">Perfect Completion!</h4>
+                    <p className="text-xs text-emerald-400/90 font-body max-w-sm leading-relaxed">
+                      You have successfully completed all category polls. Your answers are registered and locked securely.
+                    </p>
+                  </div>
+
+                  {(thankYouConfig.enabled ?? true) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowThankYouModal(true)}
+                      style={{
+                        background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                      }}
+                      className="mt-1 px-5 py-2 rounded-full text-white text-xs font-bold shadow-md hover:scale-102 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      View Thank You Details
+                    </button>
+                  )}
                 </div>
               )}
             </motion.div>
@@ -502,6 +631,9 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -25 }}
               className="w-full max-w-2xl bg-slate-950/90 border border-white/15 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl backdrop-blur-xl"
+              style={{
+                boxShadow: `0 20px 50px -10px ${primaryColor}25`,
+              }}
             >
               {/* Back navigation */}
               <button
@@ -511,7 +643,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                   setSelectedCandidateId(null);
                   setFlowState("index");
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-200 hover:text-white transition-colors py-1 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-white transition-colors py-1 cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Back to categories
@@ -522,7 +654,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                   {activeCategory.title}
                 </h3>
                 {activeCategory.description && (
-                  <p className="text-sm text-slate-200 font-body">
+                  <p className="text-sm text-slate-300 font-body">
                     {activeCategory.description}
                   </p>
                 )}
@@ -535,12 +667,13 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                 if (type === "short") {
                   return (
                     <div className="space-y-2">
-                      <label className="text-xs text-slate-200 font-bold block font-mono uppercase tracking-wider">Your Response (Short Answer):</label>
+                      <label className="text-xs text-slate-300 font-bold block font-mono uppercase tracking-wider">Your Response (Short Answer):</label>
                       <input
                         type="text"
                         value={textValue}
                         onChange={(e) => setTextValue(e.target.value)}
-                        className="w-full px-4 py-3 bg-white/10 border border-white/15 rounded-xl font-bold text-white focus:border-indigo-500 outline-none text-sm transition-all focus:bg-white/15"
+                        className="w-full px-4 py-3 bg-white/10 border border-white/15 rounded-xl font-bold text-white outline-none text-sm transition-all focus:bg-white/15"
+                        style={{ borderColor: textValue ? primaryColor : undefined }}
                         placeholder="Type your brief response here..."
                       />
                     </div>
@@ -550,12 +683,13 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                 if (type === "long") {
                   return (
                     <div className="space-y-2">
-                      <label className="text-xs text-slate-200 font-bold block font-mono uppercase tracking-wider">Your Response (Long Answer):</label>
+                      <label className="text-xs text-slate-300 font-bold block font-mono uppercase tracking-wider">Your Response (Long Answer):</label>
                       <textarea
                         rows={4}
                         value={textValue}
                         onChange={(e) => setTextValue(e.target.value)}
-                        className="w-full px-4 py-3 bg-white/10 border border-white/15 rounded-xl font-medium text-white focus:border-indigo-500 outline-none text-sm resize-none transition-all focus:bg-white/15"
+                        className="w-full px-4 py-3 bg-white/10 border border-white/15 rounded-xl font-medium text-white outline-none text-sm resize-none transition-all focus:bg-white/15"
+                        style={{ borderColor: textValue ? primaryColor : undefined }}
                         placeholder="Type your detailed answer or feedback here..."
                       />
                     </div>
@@ -565,7 +699,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                 if (type === "rating") {
                   return (
                     <div className="flex flex-col items-center justify-center p-8 bg-white/10 border border-white/15 rounded-3xl space-y-4">
-                      <span className="text-xs text-slate-200 font-bold font-mono uppercase tracking-wider">Tap to Cast Stars Rating</span>
+                      <span className="text-xs text-slate-300 font-bold font-mono uppercase tracking-wider">Tap to Cast Stars Rating</span>
                       <div className="flex items-center gap-2">
                         {[1, 2, 3, 4, 5].map((stars) => {
                           const isLit = stars <= ratingValue;
@@ -598,7 +732,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                             : "⭐ Poor (1/5)"}
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-300 font-bold font-mono">No stars assigned yet</span>
+                        <span className="text-xs text-slate-400 font-bold font-mono">No stars assigned yet</span>
                       )}
                     </div>
                   );
@@ -630,6 +764,10 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                         <div
                           key={cand.id}
                           onClick={handleOptionClick}
+                          style={{
+                            borderColor: isSelected ? primaryColor : undefined,
+                            backgroundColor: isSelected ? `${primaryColor}20` : undefined,
+                          }}
                           className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-center gap-3 relative group ${
                             isSelected
                               ? "border-indigo-500 bg-indigo-500/20"
@@ -638,10 +776,14 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                         >
                           {/* Circle Letter Thumbnail representation */}
                           <div
+                            style={{
+                              backgroundColor: isSelected ? primaryColor : undefined,
+                              color: isSelected ? "#ffffff" : primaryColor,
+                            }}
                             className={`h-11 w-11 rounded-xl flex items-center justify-center font-bold font-mono transition-colors text-sm ${
                               isSelected
                                 ? "bg-indigo-600 text-white"
-                                : "bg-white/5 text-indigo-300 group-hover:bg-white/10"
+                                : "bg-white/5 group-hover:bg-white/10"
                             }`}
                           >
                             {letterPrefix}
@@ -659,6 +801,10 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
 
                           {/* Radio/Checkbox visual indicator */}
                           <div
+                            style={{
+                              borderColor: isSelected ? primaryColor : undefined,
+                              backgroundColor: isSelected ? primaryColor : undefined,
+                            }}
                             className={`h-5 w-5 border flex items-center justify-center transition-all ${
                               isMultiSelect ? "rounded-md" : "rounded-full"
                             } ${
@@ -688,7 +834,7 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                     setRatingValue(0);
                     setFlowState("index");
                   }}
-                  className="flex-1 py-3 text-slate-300 hover:bg-white/5 border border-white/10 font-bold text-xs rounded-xl cursor-pointer"
+                  className="flex-1 py-3 text-slate-300 hover:bg-white/5 border border-white/10 font-bold text-xs rounded-xl cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
@@ -702,7 +848,10 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
                     if (type === "rating") return ratingValue === 0;
                     return !selectedCandidateId;
                   })()}
-                  className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-550 disabled:bg-slate-800 disabled:text-slate-550 text-white font-bold text-xs rounded-xl shadow transition-all cursor-pointer"
+                  style={{
+                    background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                  }}
+                  className="flex-1 py-3 disabled:opacity-40 text-white font-bold text-xs rounded-xl shadow transition-all cursor-pointer"
                 >
                   Submit Answer
                 </button>
@@ -713,6 +862,80 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
         </AnimatePresence>
       </main>
 
+      {/* THANK YOU POPUP MODAL */}
+      {showThankYouModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+          <div
+            className="w-full max-w-md rounded-3xl p-8 text-center space-y-6 shadow-2xl relative border border-white/20 animate-scale-up"
+            style={{
+              backgroundColor: backgroundColor || "#090d16",
+              backgroundImage: `radial-gradient(circle at 50% 0%, ${primaryColor}30 0%, transparent 60%), radial-gradient(circle at 50% 100%, ${secondaryColor}20 0%, transparent 60%)`,
+            }}
+          >
+            {/* Close modal button */}
+            <button
+              type="button"
+              onClick={() => setShowThankYouModal(false)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-all cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            {/* Celebratory Icon */}
+            <div
+              className="h-16 w-16 rounded-2xl flex items-center justify-center mx-auto shadow-xl border-2"
+              style={{
+                backgroundColor: `${primaryColor}25`,
+                borderColor: primaryColor,
+                color: primaryColor,
+                boxShadow: `0 0 25px ${primaryColor}40`,
+              }}
+            >
+              <Sparkles className="h-8 w-8 animate-pulse" />
+            </div>
+
+            {/* Custom Editable Headline & Description */}
+            <div className="space-y-2">
+              <h3 className="text-2xl font-black text-white font-display">
+                {thankYouConfig.title || "🎉 Thank You For Voting!"}
+              </h3>
+              <p className="text-sm text-slate-200 leading-relaxed max-w-xs mx-auto">
+                {thankYouConfig.message || "Your ballot has been securely counted."}
+              </p>
+            </div>
+
+            {/* Custom CTA Button */}
+            {thankYouConfig.showCtaButton && (
+              <div className="pt-2 space-y-3">
+                <a
+                  href={getValidUrl(thankYouConfig.ctaLink)}
+                  target={thankYouConfig.openInNewTab ? "_blank" : "_self"}
+                  rel="noopener noreferrer"
+                  style={{
+                    background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                    boxShadow: `0 4px 20px ${primaryColor}50`,
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-white font-black text-sm rounded-full transition-all duration-200 hover:scale-102 cursor-pointer shadow-lg"
+                >
+                  {thankYouConfig.ctaText || "Visit Event Website"}
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </div>
+            )}
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setShowThankYouModal(false)}
+                className="text-xs text-slate-400 hover:text-slate-200 font-bold transition-colors cursor-pointer"
+              >
+                Close Window
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Visual footer attribution */}
       <footer className="z-10 py-4 text-center text-white/50 text-[10px] font-mono select-none">
         Desire Events — B2B Connected Ledger Platform
@@ -720,3 +943,4 @@ export default function VoterFlow({ formId, onBackToAdmin }: VoterFlowProps) {
     </div>
   );
 }
+

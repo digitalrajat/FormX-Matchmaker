@@ -5,11 +5,10 @@ import FormResults from "./components/FormResults";
 import VoterFlow from "./components/VoterFlow";
 import B2BAutomation from "./components/B2BAutomation";
 import AdminLogin from "./components/AdminLogin";
-import LeadTap from "./components/LeadTap";
 import { Award, Layers, LogOut, CheckSquare, Compass, Sliders, ChevronDown } from "lucide-react";
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<"admin-dashboard" | "form-builder" | "form-results" | "b2b-automator" | "lead-tap">("admin-dashboard");
+  const [currentView, setCurrentView] = useState<"admin-dashboard" | "form-builder" | "form-results" | "b2b-automator">("admin-dashboard");
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [selectedB2BId, setSelectedB2BId] = useState<string | null>(null);
   
@@ -17,9 +16,6 @@ export default function App() {
   const [adminEmail, setAdminEmail] = useState<string | null>(() => {
     return localStorage.getItem("formx_admin_user");
   });
-
-  // Track Guest Lead Tap view state (public card scan)
-  const [isGuestLeadTap, setIsGuestLeadTap] = useState(false);
 
   // Custom router state tracking
   const [routePath, setRoutePath] = useState(window.location.pathname);
@@ -173,15 +169,9 @@ export default function App() {
 
           {/* Core content body of creator screen */}
           <div className="flex-1">
-            {isGuestLeadTap ? (
-              <LeadTap
-                onBack={() => setIsGuestLeadTap(false)}
-                currentStaffUser="Guest Scanner"
-              />
-            ) : !adminEmail ? (
+            {!adminEmail ? (
               <AdminLogin 
                 onLoginSuccess={(email) => setAdminEmail(email)} 
-                onGuestLeadTap={() => setIsGuestLeadTap(true)}
               />
             ) : (
               <>
@@ -202,9 +192,6 @@ export default function App() {
                     onCreateNewB2B={() => {
                       setSelectedB2BId(null);
                       setCurrentView("b2b-automator");
-                    }}
-                    onSelectLeadTap={() => {
-                      setCurrentView("lead-tap");
                     }}
                   />
                 )}
@@ -229,13 +216,6 @@ export default function App() {
                     sheetId={selectedB2BId}
                     onBack={navigateToAdminPortal}
                     onSaveCompleted={navigateToAdminPortal}
-                  />
-                )}
-
-                {currentView === "lead-tap" && (
-                  <LeadTap
-                    onBack={navigateToAdminPortal}
-                    currentStaffUser={adminEmail || "Rajat"}
                   />
                 )}
               </>

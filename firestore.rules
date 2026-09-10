@@ -35,9 +35,14 @@ service cloud.firestore {
       allow read, write: if true; // Admins can manage matched spreadsheets and meetings
     }
 
-    // Leads collection
-    match /leads/{leadId} {
-      allow read, write: if true; // Admins and booth staff can capture, update and read leads
+    // Media metadata and chunk persistence
+    match /media_files/{fileId} {
+      allow read, write: if true;
     }
+    match /media_chunks/{chunkId} {
+      allow read, write: if true;
+    }
+
+
   }
 }

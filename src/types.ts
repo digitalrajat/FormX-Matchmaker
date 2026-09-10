@@ -1,3 +1,37 @@
+export interface FormTheme {
+  primaryColor: string; // e.g. "#6366f1"
+  secondaryColor: string; // e.g. "#ec4899"
+  backgroundColor?: string; // e.g. "#0f172a"
+  presetId?: string;
+}
+
+export interface ThankYouPopupConfig {
+  enabled: boolean;
+  title: string;
+  message: string;
+  showCtaButton: boolean;
+  ctaText: string;
+  ctaLink: string;
+  openInNewTab?: boolean;
+}
+
+export interface FormCategory {
+  id: string;
+  title: string;
+  description?: string;
+  type?: "vote" | "mcq" | "checkbox" | "short" | "long" | "rating";
+  imageUrl?: string;
+  youtubeUrl?: string;
+  points?: number; // e.g. 100 points
+  correctCandidateId?: string; // right answer candidate id
+  explanation?: string; // Did you know / explanation note
+  candidates: Array<{
+    id: string;
+    name: string;
+    imageUrl?: string;
+  }>;
+}
+
 export interface FormDocument {
   id: string;
   creatorId: string;
@@ -7,16 +41,17 @@ export interface FormDocument {
   backgroundMusicUrl: string;
   allowChangeAnswers: boolean;
   createdAt: string;
-  categories: Array<{
-    id: string;
-    title: string;
-    description?: string;
-    candidates: Array<{
-      id: string;
-      name: string;
-      imageUrl?: string;
-    }>;
-  }>;
+  theme?: FormTheme;
+  thankYouPopup?: ThankYouPopupConfig;
+  isQuizMode?: boolean; // When true, enables points, right answers, instant reveal, and scorecards
+  categories: FormCategory[];
+}
+
+export interface QuizQuestionResult {
+  isCorrect: boolean;
+  pointsAwarded: number;
+  correctCandidateId?: string;
+  explanation?: string;
 }
 
 export interface ResponseDocument {
@@ -25,6 +60,9 @@ export interface ResponseDocument {
   responderName: string;
   responderEmail: string;
   completedAnswers: Record<string, string>; // categoryId -> candidateId
+  score?: number; // Total points earned in Quiz Mode
+  maxScore?: number; // Max possible points in Quiz Mode
+  quizBreakdown?: Record<string, QuizQuestionResult>;
   updatedAt: string;
 }
 

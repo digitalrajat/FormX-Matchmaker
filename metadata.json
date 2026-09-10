@@ -1,6 +1,6 @@
 {
   "name": "Desire Events",
   "description": "Next-Generation Interactive Forms, Dynamic Responder Re-Ordering, and B2B Meeting Sheet Automation Engine.",
-  "requestFramePermissions": ["camera"],
+  "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,6 +1,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import { fileURLToPath } from "url";
 import { createServer as createViteServer } from "vite";
 import dns from "dns";
 import { initializeApp } from "firebase/app";
@@ -20,6 +21,25 @@ import {
 import { getStorage, ref, uploadString, getDownloadURL } from "firebase/storage";
 import { GoogleGenAI, Type } from "@google/genai";
 
+const getFilename = () => {
+  if (typeof __filename !== "undefined") return __filename;
+  try {
+    if (typeof import.meta !== "undefined" && import.meta.url) {
+      const urlStr = import.meta.url;
+      if (urlStr && typeof urlStr === "string" && (urlStr.startsWith("file:") || urlStr.startsWith("http:") || urlStr.startsWith("https:"))) {
+        return fileURLToPath(urlStr);
+      }
+    }
+  } catch (e) {}
+  return "";
+};
+
+const __filename_resolved = getFilename();
+
+const __dirname_resolved = typeof __dirname !== "undefined" 
+  ? __dirname 
+  : (__filename_resolved ? path.dirname(__filename_resolved) : process.cwd());
+
 // Fix Node.js resolving localhost to IPv6 on some systems
 dns.setDefaultResultOrder("ipv4first");
 
@@ -37,6 +57,71 @@ if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
+// Custom middleware/route to dynamically rehydrate uploaded media files from Firestore on cold-starts
+app.get("/uploads/:fileName", async (req, res) => {
+  const fileName = req.params.fileName;
+  const filePath = path.join(UPLOAD_DIR, fileName);
+
+  // If the file already exists locally, serve it directly
+  if (fs.existsSync(filePath)) {
+    return res.sendFile(filePath);
+  }
+
+  // Otherwise, attempt to rehydrate the file from Firestore database
+  try {
+    const fileId = fileName;
+    const fileDocRef = doc(db, "media_files", fileId);
+    const fileSnap = await getDoc(fileDocRef);
+
+    if (!fileSnap.exists()) {
+      return res.status(404).send("File not found");
+    }
+
+    const fileMeta = fileSnap.data();
+    const totalChunks = fileMeta.totalChunks;
+
+    console.log(`Rehydrating file ${fileName} with ${totalChunks} chunks from Firestore...`);
+
+    // Fetch all chunks in parallel
+    const chunkPromises = [];
+    for (let i = 0; i < totalChunks; i++) {
+      const chunkId = `${fileId}_chunk_${i}`;
+      const chunkDocRef = doc(db, "media_chunks", chunkId);
+      chunkPromises.push(getDoc(chunkDocRef));
+    }
+
+    const chunkSnaps = await Promise.all(chunkPromises);
+
+    // Reconstruct the base64 content
+    let fullBase64 = "";
+    for (let i = 0; i < totalChunks; i++) {
+      const snap = chunkSnaps[i];
+      if (!snap.exists()) {
+        throw new Error(`Missing chunk index ${i} for rehydrating ${fileId}`);
+      }
+      fullBase64 += snap.data().data;
+    }
+
+    let cleanBase64 = fullBase64;
+    if (fullBase64.includes(";base64,")) {
+      cleanBase64 = fullBase64.split(";base64,")[1];
+    }
+    const buffer = Buffer.from(cleanBase64, "base64");
+
+    // Cache the rehydrated file back to the local filesystem for fast future static serving
+    fs.writeFileSync(filePath, buffer);
+    console.log(`Successfully rehydrated file: ${fileName} and cached to local storage.`);
+
+    // Set headers and send response binary
+    res.setHeader("Content-Type", fileMeta.fileType);
+    res.setHeader("Content-Length", buffer.length);
+    return res.send(buffer);
+  } catch (err) {
+    console.error(`Error rehydrating ${fileName} from Firestore:`, err);
+    return res.status(404).send("File could not be rehydrated");
+  }
+});
+
 // Serve uploaded files statically
 app.use("/uploads", express.static(UPLOAD_DIR));
 
@@ -44,9 +129,9 @@ app.use("/uploads", express.static(UPLOAD_DIR));
 function getFirebaseConfig() {
   const tryPaths = [
     path.join(process.cwd(), "firebase-applet-config.json"),
-    path.join(__dirname, "firebase-applet-config.json"),
-    path.join(__dirname, "../firebase-applet-config.json"),
-    path.join(__dirname, "../../firebase-applet-config.json"),
+    path.join(__dirname_resolved, "firebase-applet-config.json"),
+    path.join(__dirname_resolved, "../firebase-applet-config.json"),
+    path.join(__dirname_resolved, "../../firebase-applet-config.json"),
   ];
   for (const p of tryPaths) {
     if (fs.existsSync(p)) {
@@ -291,61 +376,7 @@ async function seedFirestore() {
         await setDoc(doc(db, "b2b_meetings", b2b.id), b2b);
       }
 
-      // Seeding LeadTap initial leads
-      const leadsCol = collection(db, "leads");
-      let leadsSnap;
-      try {
-        leadsSnap = await getDocs(leadsCol);
-        if (leadsSnap.empty) {
-          const initialLeads = [
-            {
-              id: "lead_1",
-              name: "Johnathan Smith",
-              email: "john.smith@google.com",
-              company: "Google LLC",
-              role: "Principal Product Manager",
-              scanned_by: "Rajat",
-              scanned_at: new Date(Date.now() - 3600000).toISOString(),
-              crm_sync_status: "pending",
-              temperature_rating: "HOT",
-              interaction_notes: "Very interested in B2B Automator feature. Requested immediate follow-up on pricing.",
-              assigned_sales_agent: "Alexander (VP Sales)"
-            },
-            {
-              id: "lead_2",
-              name: "Emily Watson",
-              email: "emily.watson@microsoft.com",
-              company: "Microsoft Corporation",
-              role: "Director of Event Management",
-              scanned_by: "Vikas (Booth Staff)",
-              scanned_at: new Date(Date.now() - 1800000).toISOString(),
-              crm_sync_status: "pending",
-              temperature_rating: "WARM",
-              interaction_notes: "Expressed interest in voter flows. Wants to run travel awards internally.",
-              assigned_sales_agent: "Sarah (Enterprise Representative)"
-            },
-            {
-              id: "lead_3",
-              name: "Takahiro Sato",
-              email: "sato.t@sony.co.jp",
-              company: "Sony Corporation",
-              role: "Marketing Manager",
-              scanned_by: "Rajat",
-              scanned_at: new Date(Date.now() - 7200000).toISOString(),
-              crm_sync_status: "synced",
-              temperature_rating: "COLD",
-              interaction_notes: "Just looking around. Grabbed some event swag.",
-              assigned_sales_agent: "AutoBot (Lead Nurturing Coordinator)"
-            }
-          ];
-          for (const lead of initialLeads) {
-            await setDoc(doc(db, "leads", lead.id), lead);
-          }
-          console.log("Firestore seeded initial LeadTap leads.");
-        }
-      } catch (e) {
-        console.error("Could not fetch or seed leads. Firestore might be starting.", e);
-      }
+      // Seeding LeadTap initial leads removed
 
       console.log("Firestore database seeding successfully completed.");
     }
@@ -447,7 +478,7 @@ app.delete("/api/forms/:id", async (req, res) => {
   }
 });
 
-// File upload endpoint (Firebase Storage with automatic local filesystem upload fallback)
+// File upload endpoint with Firestore chunking + local cache backup for maximum durability and scaling in Cloud Run
 app.post("/api/upload", async (req, res) => {
   const { fileName, fileType, base64Data } = req.body;
   if (!fileName || !base64Data) {
@@ -455,29 +486,52 @@ app.post("/api/upload", async (req, res) => {
   }
   try {
     const safeName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+
+    // 1. Chunk and write base64Data to Firestore (Durable persistence)
+    // Firestore max document size is 1MB. We slice base64 into 800KB chunks (800,000 characters)
+    const CHUNK_SIZE = 800000;
+    const totalChunks = Math.ceil(base64Data.length / CHUNK_SIZE);
     
-    // Attempt Firebase Storage persistent upload first (highly available, serverless-friendly)
-    const storageRef = ref(storage, `uploads/${safeName}`);
-    await uploadString(storageRef, base64Data, "data_url");
-    
-    const publicUrl = await getDownloadURL(storageRef);
-    console.log(`Uploaded file to Firebase Storage: ${safeName} -> ${publicUrl}`);
+    console.log(`Uploading ${fileName} to Firestore: splitting into ${totalChunks} chunks...`);
+
+    // Save metadata
+    const metaRef = doc(db, "media_files", safeName);
+    await setDoc(metaRef, {
+      id: safeName,
+      fileName,
+      fileType: fileType || "application/octet-stream",
+      totalChunks,
+      createdAt: new Date().toISOString()
+    });
+
+    // Save chunks
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * CHUNK_SIZE;
+      const end = Math.min(start + CHUNK_SIZE, base64Data.length);
+      const chunkData = base64Data.substring(start, end);
+      const chunkId = `${safeName}_chunk_${i}`;
+      
+      const chunkRef = doc(db, "media_chunks", chunkId);
+      await setDoc(chunkRef, {
+        id: chunkId,
+        fileId: safeName,
+        chunkIndex: i,
+        data: chunkData
+      });
+    }
+
+    // 2. Also write locally to cache folder for immediate and super-fast static serving
+    const cleanBase64 = base64Data.includes(";base64,") ? base64Data.split(";base64,")[1] : base64Data;
+    const buffer = Buffer.from(cleanBase64, "base64");
+    const filePath = path.join(UPLOAD_DIR, safeName);
+    fs.writeFileSync(filePath, buffer);
+
+    const publicUrl = `/uploads/${safeName}`;
+    console.log(`Durable upload completed successfully for ${fileName}: url = ${publicUrl}`);
     res.json({ url: publicUrl });
   } catch (error: any) {
-    console.warn("Firebase Storage failed, trying local uploads folder fallback:", error);
-    try {
-      const buffer = Buffer.from(base64Data.split(",")[1] || base64Data, "base64");
-      const safeName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-      const filePath = path.join(UPLOAD_DIR, safeName);
-      fs.writeFileSync(filePath, buffer);
-
-      const publicUrl = `/uploads/${safeName}`;
-      console.log(`Local fallback upload completed: ${publicUrl}`);
-      res.json({ url: publicUrl });
-    } catch (localErr: any) {
-      console.error("Local upload fallback failed too:", localErr);
-      res.status(500).json({ error: "Failed to upload file to both Storage and Local: " + error.message });
-    }
+    console.error("Durable Firestore upload failed:", error);
+    res.status(500).json({ error: "Failed to upload file persistently: " + error.message });
   }
 });
 
@@ -497,7 +551,7 @@ app.get("/api/responses/:formId", async (req, res) => {
 
 // Submit/Update a responder response
 app.post("/api/responses", async (req, res) => {
-  const { formId, responderName, responderEmail, completedAnswers } = req.body;
+  const { formId, responderName, responderEmail, completedAnswers, score, maxScore, quizBreakdown } = req.body;
 
   if (!formId || !responderEmail || !responderName) {
     return res.status(400).json({ error: "formId, responderEmail, and responderName are required" });
@@ -506,7 +560,7 @@ app.post("/api/responses", async (req, res) => {
   const responseId = `${formId}_${responderEmail.trim().toLowerCase()}`;
   const documentPath = `responses/${responseId}`;
 
-  const updatedResponse = {
+  const updatedResponse: any = {
     id: responseId,
     formId,
     responderName,
@@ -514,6 +568,10 @@ app.post("/api/responses", async (req, res) => {
     completedAnswers,
     updatedAt: new Date().toISOString()
   };
+
+  if (score !== undefined) updatedResponse.score = score;
+  if (maxScore !== undefined) updatedResponse.maxScore = maxScore;
+  if (quizBreakdown !== undefined) updatedResponse.quizBreakdown = quizBreakdown;
 
   try {
     const docRef = doc(db, "responses", responseId);
@@ -542,266 +600,7 @@ app.get("/api/responses/session/:formId/:email", async (req, res) => {
   }
 });
 
-// --- LEAD TAP API ---
 
-// 1. POST /api/leads/capture - Receives the initial payload from a tap/scan to register the lead
-app.post("/api/leads/capture", async (req, res) => {
-  const { 
-    name, 
-    email, 
-    company, 
-    role, 
-    scanned_by, 
-    id, 
-    scanned_at, 
-    temperature_rating, 
-    interaction_notes, 
-    assigned_sales_agent 
-  } = req.body;
-
-  if (!name || !email || !company || !role || !scanned_by) {
-    return res.status(400).json({ error: "Missing required fields (name, email, company, role, scanned_by)" });
-  }
-
-  const finalId = id || "lead_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6);
-  const leadDoc = {
-    id: finalId,
-    name,
-    email,
-    company,
-    role,
-    scanned_by,
-    scanned_at: scanned_at || new Date().toISOString(),
-    crm_sync_status: "pending",
-    ...(temperature_rating && { temperature_rating }),
-    ...(interaction_notes && { interaction_notes }),
-    ...(assigned_sales_agent && { assigned_sales_agent }),
-  };
-
-  const docPath = `leads/${finalId}`;
-  try {
-    const docRef = doc(db, "leads", finalId);
-    await setDoc(docRef, leadDoc);
-    res.json(leadDoc);
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, docPath);
-    } catch (thrownErr: any) {
-      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
-    }
-  }
-});
-
-// Initialize Gemini AI Client lazily to prevent start-up crash if env is missing
-let aiClient: GoogleGenAI | null = null;
-function getGeminiClient() {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      console.warn("GEMINI_API_KEY env is missing. AI features will fallback to simulation.");
-      return null;
-    }
-    aiClient = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        }
-      }
-    });
-  }
-  return aiClient;
-}
-
-// 5. POST /api/leads/ocr - Real-time Business Card Visual extraction using Gemini Flash Vision API
-app.post("/api/leads/ocr", async (req, res) => {
-  const { image } = req.body;
-  if (!image) {
-    return res.status(400).json({ error: "Missing required parameter: image (base64 string)" });
-  }
-
-  try {
-    const ai = getGeminiClient();
-    if (!ai) {
-      return res.status(503).json({ error: "Gemini AI API Key is not configured on this server instance." });
-    }
-
-    // Strip out base64 URL prefix if present (e.g., "data:image/jpeg;base64,")
-    const base64Data = image.replace(/^data:image\/\w+;base64,/, "");
-
-    const imagePart = {
-      inlineData: {
-        mimeType: "image/jpeg",
-        data: base64Data,
-      },
-    };
-
-    const promptPart = {
-      text: "You are an expert OCR and contact information extraction system for business cards. Analyze the provided business card image. Extract the contact details: full name of the person (name), email address (email), company/organization (company), and job title/role (role). If any of these fields are missing on the card, leave them as empty strings. Return strictly in JSON format matching the schema."
-    };
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
-      contents: { parts: [imagePart, promptPart] },
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            name: { type: Type.STRING },
-            email: { type: Type.STRING },
-            company: { type: Type.STRING },
-            role: { type: Type.STRING },
-          },
-          required: ["name", "email", "company", "role"],
-        },
-      },
-    });
-
-    const text = response.text;
-    if (!text) {
-      throw new Error("No response text returned from Gemini API");
-    }
-
-    const parsedResult = JSON.parse(text.trim());
-    
-    res.json({
-      name: parsedResult.name || "Unknown Attendee",
-      email: parsedResult.email || "no-email@example.com",
-      company: parsedResult.company || "Unknown Company",
-      role: parsedResult.role || "Visitor",
-    });
-
-  } catch (error: any) {
-    console.error("Gemini business card OCR error:", error);
-    res.status(500).json({ error: error.message || String(error) });
-  }
-});
-
-// 2. PUT /api/leads/:id/qualify - Saves the notes, sets the temperature (Hot/Warm/Cold), and assigns the agent
-app.put("/api/leads/:id/qualify", async (req, res) => {
-  const { id } = req.params;
-  const { temperature_rating, interaction_notes, assigned_sales_agent } = req.body;
-
-  const docPath = `leads/${id}`;
-  try {
-    const docRef = doc(db, "leads", id);
-    const docSnap = await getDoc(docRef);
-    if (!docSnap.exists()) {
-      return res.status(404).json({ error: "Lead not found" });
-    }
-
-    const currentData = docSnap.data();
-    const updatedLead = {
-      ...currentData,
-      temperature_rating,
-      interaction_notes,
-      assigned_sales_agent: assigned_sales_agent || "Unassigned",
-    };
-
-    await setDoc(docRef, updatedLead);
-    res.json(updatedLead);
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, docPath);
-    } catch (thrownErr: any) {
-      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
-    }
-  }
-});
-
-// 3. GET /api/leads/analytics - Fetches total lead counts and filters lists dynamically by specific team members
-app.get("/api/leads/analytics", async (req, res) => {
-  const { scanned_by } = req.query;
-  const colPath = "leads";
-  try {
-    const colRef = collection(db, colPath);
-    const snapshot = await getDocs(colRef);
-    let leadsList = snapshot.docs.map(d => d.data());
-
-    // Filter dynamically by scanned_by if specified
-    if (scanned_by) {
-      leadsList = leadsList.filter(
-        lead => String(lead.scanned_by).toLowerCase() === String(scanned_by).toLowerCase()
-      );
-    }
-
-    // Calculate metrics
-    const totalCount = leadsList.length;
-    const hotCount = leadsList.filter(lead => lead.temperature_rating === "HOT").length;
-    const warmCount = leadsList.filter(lead => lead.temperature_rating === "WARM").length;
-    const coldCount = leadsList.filter(lead => lead.temperature_rating === "COLD").length;
-
-    res.json({
-      totalCount,
-      hotCount,
-      warmCount,
-      coldCount,
-      leads: leadsList.sort((a, b) => new Date(b.scanned_at).getTime() - new Date(a.scanned_at).getTime()),
-    });
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.GET, colPath);
-    } catch (thrownErr: any) {
-      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
-    }
-  }
-});
-
-// 4. POST /api/leads/sync-crm - Automatically routes and exports data to an external CRM system based on the lead qualifier
-app.post("/api/leads/sync-crm", async (req, res) => {
-  const colPath = "leads";
-  try {
-    const colRef = collection(db, colPath);
-    const snapshot = await getDocs(colRef);
-    const leadsList = snapshot.docs.map(d => d.data());
-
-    // Filter leads that are still pending or failed
-    const unsyncedLeads = leadsList.filter(lead => lead.crm_sync_status !== "synced");
-
-    if (unsyncedLeads.length === 0) {
-      return res.json({ message: "All leads are already synchronized with external CRM.", syncedCount: 0 });
-    }
-
-    const syncPromises = unsyncedLeads.map(async (lead) => {
-      // Route and assign agent automatically based on qualifier if not already assigned
-      let assigned_sales_agent = lead.assigned_sales_agent;
-      if (!assigned_sales_agent || assigned_sales_agent === "Unassigned") {
-        if (lead.temperature_rating === "HOT") {
-          assigned_sales_agent = "Alexander (VP Sales)";
-        } else if (lead.temperature_rating === "WARM") {
-          assigned_sales_agent = "Sarah (Enterprise Representative)";
-        } else {
-          assigned_sales_agent = "AutoBot (Lead Nurturing Coordinator)";
-        }
-      }
-
-      const updatedLead = {
-        ...lead,
-        crm_sync_status: "synced",
-        assigned_sales_agent,
-      };
-
-      const docRef = doc(db, "leads", lead.id);
-      await setDoc(docRef, updatedLead);
-      return updatedLead;
-    });
-
-    const syncedLeads = await Promise.all(syncPromises);
-
-    res.json({
-      message: "LeadTap CRM sync sequence completed successfully.",
-      syncedCount: syncedLeads.length,
-      syncedLeads,
-    });
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, colPath);
-    } catch (thrownErr: any) {
-      res.status(500).json({ error: thrownErr.message || String(thrownErr) });
-    }
-  }
-});
 
 // --- B2B MEETING SHEETS API ---
 

@@ -13,6 +13,8 @@
         "backgroundMusicUrl": { "type": "string", "description": "Optional background audio URL." },
         "allowChangeAnswers": { "type": "boolean", "description": "Whether voters can re-submit responses." },
         "createdAt": { "type": "string", "format": "date-time", "description": "ISO timestamp of creation." },
+        "theme": { "type": "object", "description": "Custom color theme configuration including primary and secondary colors." },
+        "thankYouPopup": { "type": "object", "description": "Editable popup thank you message and CTA button configuration." },
         "categories": {
           "type": "array",
           "description": "The category entries for dynamic multi-step matching."
@@ -51,24 +53,30 @@
       },
       "required": ["id", "title", "sheetUrl", "createdAt"]
     },
-    "Lead": {
-      "title": "Lead",
-      "description": "A scanned lead from physical badge interaction.",
+    "MediaFile": {
+      "title": "MediaFile",
+      "description": "Metadata for persistent uploaded media files (banner, music).",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Unique Lead ID." },
-        "name": { "type": "string", "description": "Attendee full name." },
-        "email": { "type": "string", "description": "Attendee email address." },
-        "company": { "type": "string", "description": "Attendee company name." },
-        "role": { "type": "string", "description": "Attendee professional title/role." },
-        "scanned_by": { "type": "string", "description": "Staff ID or email." },
-        "scanned_at": { "type": "string", "format": "date-time", "description": "ISO timestamp of scan." },
-        "crm_sync_status": { "type": "string", "enum": ["pending", "synced", "failed"] },
-        "temperature_rating": { "type": "string", "enum": ["HOT", "WARM", "COLD"] },
-        "interaction_notes": { "type": "string" },
-        "assigned_sales_agent": { "type": "string" }
+        "id": { "type": "string", "description": "Document ID matching the unique filename." },
+        "fileName": { "type": "string", "description": "Original user uploaded name." },
+        "fileType": { "type": "string", "description": "MIME content type." },
+        "totalChunks": { "type": "number", "description": "The total count of chunks this file was split into." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ISO timestamp of the upload." }
       },
-      "required": ["id", "name", "email", "company", "role", "scanned_by", "scanned_at", "crm_sync_status"]
+      "required": ["id", "fileName", "fileType", "totalChunks", "createdAt"]
+    },
+    "MediaChunk": {
+      "title": "MediaChunk",
+      "description": "Base64 binary data slice for the media file.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Composite key fileId_chunk_index." },
+        "fileId": { "type": "string", "description": "Associated MediaFile ID." },
+        "chunkIndex": { "type": "number", "description": "The order offset of this chunk." },
+        "data": { "type": "string", "description": "Base64 data segment." }
+      },
+      "required": ["id", "fileId", "chunkIndex", "data"]
     }
   },
   "firestore": {
@@ -84,9 +92,13 @@
       "schema": "B2BMeetingSheet",
       "description": "Collection storing Google Sheets pairing connections."
     },
-    "/leads/{leadId}": {
-      "schema": "Lead",
-      "description": "Collection storing physical badge leads captured."
+    "/media_files/{fileId}": {
+      "schema": "MediaFile",
+      "description": "Collection storing metadata of durable uploads."
+    },
+    "/media_chunks/{chunkId}": {
+      "schema": "MediaChunk",
+      "description": "Collection storing binary data chunk buffers."
     }
   }
 }

@@ -1,13 +1,12 @@
 import React, { useState } from "react";
-import { Lock, Mail, ShieldAlert, Sparkles, LogIn, Key, Eye, EyeOff, Camera } from "lucide-react";
+import { Lock, Mail, ShieldAlert, Sparkles, LogIn, Key, Eye, EyeOff } from "lucide-react";
 import { motion } from "motion/react";
 
 interface AdminLoginProps {
   onLoginSuccess: (email: string) => void;
-  onGuestLeadTap: () => void;
 }
 
-export default function AdminLogin({ onLoginSuccess, onGuestLeadTap }: AdminLoginProps) {
+export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -68,20 +67,7 @@ export default function AdminLogin({ onLoginSuccess, onGuestLeadTap }: AdminLogi
             </p>
           </div>
 
-          {/* Guest access option */}
-          <div className="mb-6 p-4 rounded-xl border border-rose-500/10 bg-rose-500/5 text-center">
-            <p className="text-xs text-slate-300 mb-2.5 font-medium leading-relaxed">
-              No admin credentials? Scan & qualify business cards as a guest directly.
-            </p>
-            <button
-              type="button"
-              onClick={onGuestLeadTap}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-750 hover:from-rose-550 hover:to-rose-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-rose-600/15 transition-all duration-200 cursor-pointer active:scale-97"
-            >
-              <Camera className="h-4 w-4" />
-              <span>Lead Capture</span>
-            </button>
-          </div>
+
 
           <form onSubmit={handleSubmit} className="space-y-6">
             

@@ -69,6 +69,8 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
   const [includeBreaks, setIncludeBreaks] = useState<boolean>(true);
   const [breakDuration, setBreakDuration] = useState<number>(10); // mins
   const [dayStartTime, setDayStartTime] = useState<string>("10:00 AM");
+  const [showTiming, setShowTiming] = useState<boolean>(true);
+  const [includeSignature, setIncludeSignature] = useState<boolean>(false);
 
   // Directories filters states
   const [searchQuery, setSearchQuery] = useState("");
@@ -621,20 +623,22 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
       
       // Compute dynamic layouts for A4 single-page reliability based on meeting density and column density
       const mCount = compMeetings.length;
-      let paddingMm = 18;
+      let paddingMm = 15;
       let headerPaddingBottom = "12px";
-      let headerMarginBottom = "20px";
-      let titleFontSize = "24px";
-      let badgeFontSize = "11px";
+      let headerMarginBottom = "18px";
+      let titleFontSize = "26px";
+      let badgeFontSize = "12px";
       let infoPadding = "12px";
       let infoMarginBottom = "16px";
       let infoTitleSize = "9px";
       let infoTextSize = "18px";
-      let tableCellPadding = "8px 10px";
-      let tableFontSize = "11.5px";
+      let tableCellPadding = "10px 12px";
+      let tableFontSize = "12.5px";
+      let targetPartnerFont = "14px";
+      let timeSlotFont = "11px";
       
-      if (mCount > 15) {
-        paddingMm = 6;
+      if (mCount > 18) {
+        paddingMm = 8;
         headerPaddingBottom = "6px";
         headerMarginBottom = "8px";
         titleFontSize = "16px";
@@ -645,30 +649,50 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
         infoTextSize = "13px";
         tableCellPadding = "3px 5px";
         tableFontSize = "8.5px";
-      } else if (mCount > 10) {
+        targetPartnerFont = "10px";
+        timeSlotFont = "7.5px";
+      } else if (mCount > 13) {
         paddingMm = 10;
         headerPaddingBottom = "8px";
         headerMarginBottom = "12px";
-        titleFontSize = "19px";
-        badgeFontSize = "10px";
+        titleFontSize = "18px";
+        badgeFontSize = "9.5px";
         infoPadding = "8px";
-        infoMarginBottom = "12px";
+        infoMarginBottom = "10px";
         infoTitleSize = "8px";
-        infoTextSize = "15px";
-        tableCellPadding = "5px 7px";
-        tableFontSize = "10px";
-      } else if (mCount > 6) {
-        paddingMm = 14;
+        infoTextSize = "14px";
+        tableCellPadding = "4px 6px";
+        tableFontSize = "9.5px";
+        targetPartnerFont = "11px";
+        timeSlotFont = "8px";
+      } else if (mCount > 9) {
+        paddingMm = 12;
         headerPaddingBottom = "10px";
-        headerMarginBottom = "16px";
+        headerMarginBottom = "14px";
         titleFontSize = "21px";
         badgeFontSize = "10.5px";
         infoPadding = "10px";
-        infoMarginBottom = "14px";
+        infoMarginBottom = "12px";
         infoTitleSize = "8.5px";
         infoTextSize = "16px";
         tableCellPadding = "6px 8px";
-        tableFontSize = "10.8px";
+        tableFontSize = "11px";
+        targetPartnerFont = "12.5px";
+        timeSlotFont = "9.5px";
+      } else if (mCount > 5) {
+        paddingMm = 15;
+        headerPaddingBottom = "12px";
+        headerMarginBottom = "16px";
+        titleFontSize = "24px";
+        badgeFontSize = "11px";
+        infoPadding = "12px";
+        infoMarginBottom = "14px";
+        infoTitleSize = "9px";
+        infoTextSize = "17px";
+        tableCellPadding = "8px 10px";
+        tableFontSize = "12px";
+        targetPartnerFont = "13.5px";
+        timeSlotFont = "10.5px";
       }
       
       let rowsHtml = "";
@@ -680,16 +704,16 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
           const val = decodeAttribs[col] || meet[col as keyof B2BMeetingRow] || "-";
           colsHtml += `<td style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; font-family: 'JetBrains Mono', monospace; color: #334155;">${val}</td>`;
         });
-        
-        const targetPartnerFont = mCount > 15 ? "11px" : mCount > 10 ? "12px" : "13px";
-        const timeSlotFont = mCount > 15 ? "8px" : mCount > 10 ? "9px" : "10px";
+        if (includeSignature) {
+          colsHtml += `<td style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; vertical-align: middle; width: 140px;"><div style="border-bottom: 1px dashed #94a3b8; height: 16px; margin: 4px 0; width: 100%;"></div></td>`;
+        }
         
         rowsHtml += `
           <tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; font-weight: bold; font-family: 'JetBrains Mono', monospace; color: #1e293b;">${meet.meetingNumber}</td>
             <td style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; font-weight: 800; color: #0f172a;">
               <div style="font-size: ${targetPartnerFont};">${meet.targetPartner}</div>
-              <div style="font-size: ${timeSlotFont}; font-weight: bold; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px;">${meet.timeSlot}</div>
+              ${showTiming ? `<div style="font-size: ${timeSlotFont}; font-weight: bold; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px;">${meet.timeSlot}</div>` : ''}
             </td>
             ${!isExhibitor ? `<td style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; font-weight: bold; color: #020617; font-family: 'JetBrains Mono', monospace;">${meet.tableLocation && meet.tableLocation !== "-" ? meet.tableLocation : "-"}</td>` : ''}
             ${colsHtml}
@@ -702,32 +726,30 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
         const headerFont = mCount > 15 ? "8px" : mCount > 10 ? "9px" : "10.0px";
         headerColsHtml += `<th style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; background-color: #f1f5f9; font-weight: 800; text-transform: uppercase; font-size: ${headerFont}; color: #475569;">${col}</th>`;
       });
+      if (includeSignature) {
+        const headerFont = mCount > 15 ? "8px" : mCount > 10 ? "9px" : "10.0px";
+        headerColsHtml += `<th style="border: 1px solid #cbd5e1; padding: ${tableCellPadding}; background-color: #f1f5f9; font-weight: 800; text-transform: uppercase; font-size: ${headerFont}; color: #475569; width: 140px;">Signature</th>`;
+      }
       
       pagesHtml += `
         <div class="page-break" style="page-break-after: always; break-after: page; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; width: 100%; max-width: 210mm; margin: 0 auto; padding: ${paddingMm}mm; min-height: 297mm; background: white; margin-bottom: 20px;">
           <div>
             <div style="border-bottom: 4px solid #0f172a; padding-bottom: ${headerPaddingBottom}; margin-bottom: ${headerMarginBottom}; display: flex; justify-content: space-between; align-items: flex-start;">
               <div>
-                <span style="font-size: ${parseFloat(tableFontSize) - 1}px; font-weight: 900; -webkit-text-stroke: 0px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-family: 'JetBrains Mono', monospace;">${title}</span>
-                <h2 style="font-size: ${titleFontSize}; font-weight: 950; color: #020617; text-transform: uppercase; letter-spacing: -0.025em; margin: 4px 0 0 0; padding: 0;">${company.role} Meeting Itinerary</h2>
+                <span style="font-size: ${parseFloat(tableFontSize) - 1}px; font-weight: 900; -webkit-text-stroke: 0px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-family: 'JetBrains Mono', monospace;">${company.role} Meeting Schedule</span>
+                <h2 style="font-size: ${titleFontSize}; font-weight: 950; color: #020617; text-transform: uppercase; letter-spacing: -0.025em; margin: 4px 0 0 0; padding: 0;">${title}</h2>
               </div>
-              <span style="padding: 4px 10px; border-radius: 4px; color: #ffffff; font-size: ${badgeFontSize}; font-weight: 900; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.05em; text-transform: uppercase; background-color: ${isExhibitor ? '#059669' : '#d97706'}">${company.role} Schedule</span>
             </div>
             
-            <div style="background-color: #f8fafc; padding: ${infoPadding}; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: ${infoMarginBottom}; display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <div style="font-size: ${infoTitleSize}; text-transform: uppercase; font-weight: bold; color: #64748b; font-family: 'JetBrains Mono', monospace;">Assigned Organization Name:</div>
-                <div style="font-size: ${infoTextSize}; font-weight: 800; color: #0f172a; margin-top: 2px; text-transform: uppercase;">${company.companyName}</div>
-              </div>
+            <div style="background-color: #f8fafc; padding: ${infoPadding}; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: ${infoMarginBottom}; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+              <div style="font-size: ${parseFloat(infoTextSize) * 1.3}px; font-weight: 900; color: #0f172a; text-transform: uppercase; text-align: center;">${company.companyName}</div>
               ${isExhibitor && fixedTable ? `
-                <div style="text-align: right;">
-                  <div style="font-size: ${infoTitleSize}; text-transform: uppercase; font-weight: bold; color: #64748b; font-family: 'JetBrains Mono', monospace;">Assigned Fixed Table:</div>
-                  <div style="font-size: ${infoTextSize}; font-weight: 900; color: #4338ca; margin-top: 2px; text-transform: uppercase; font-family: 'JetBrains Mono', monospace;">${fixedTable}</div>
+                <div style="margin-top: 4px;">
+                  <span style="font-size: ${parseFloat(infoTextSize) * 0.9}px; font-weight: bold; color: #4338ca; text-transform: uppercase; font-family: 'JetBrains Mono', monospace;">Table number: ${fixedTable}</span>
                 </div>
               ` : `
-                <div style="text-align: right;">
-                  <div style="font-size: ${infoTitleSize}; text-transform: uppercase; font-weight: bold; color: #64748b; font-family: 'JetBrains Mono', monospace;">Meeting Locations:</div>
-                  <div style="font-size: ${parseFloat(infoTextSize) - 4}px; font-weight: bold; color: #b45309; margin-top: 2px; text-transform: uppercase;">Mobile (Moves per meeting)</div>
+                <div style="margin-top: 4px;">
+                  <span style="font-size: ${parseFloat(infoTextSize) * 0.8}px; font-weight: bold; color: #b45309; text-transform: uppercase;">Meeting Locations: Mobile (Moves per meeting)</span>
                 </div>
               `}
             </div>
@@ -746,11 +768,6 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
               </tbody>
             </table>
           </div>
-          
-          <div style="border-top: 1px solid #cbd5e1; padding-top: 8px; margin-top: 12px; font-size: 9px; font-family: 'JetBrains Mono', monospace; color: #94a3b8; display: flex; justify-content: space-between; align-items: center;">
-            <span>Generated via Desire Events B2B Automator</span>
-            <span>Page 1 of 1</span>
-          </div>
         </div>
       `;
     });
@@ -762,6 +779,10 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
   <title>${role}s Booklet PDF Export - ${title}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
     html, body {
       background: #f1f5f9 !important;
       color: #0f172a !important;
@@ -776,21 +797,31 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
       box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
       border-radius: 12px;
       border: 1px solid #e2e8f0;
+      box-sizing: border-box !important;
     }
     
     @media print {
       html, body {
         background: white !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 210mm !important;
+        height: 297mm !important;
       }
       .page-break {
         box-shadow: none !important;
         border: none !important;
         border-radius: 0 !important;
-        max-width: 100% !important;
-        padding: 0 !important;
-        margin: 0 !important;
+        width: 210mm !important;
+        height: 297mm !important;
+        box-sizing: border-box !important;
         page-break-after: always !important;
         break-after: page !important;
+        margin: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        overflow: hidden !important;
       }
     }
   </style>
@@ -959,43 +990,87 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {showTiming ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-black uppercase tracking-wider text-slate-405 block mb-1">Total Meetings</label>
+                    <input
+                      type="number"
+                      value={numMeetings}
+                      onChange={(e) => setNumMeetings(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="w-full px-3 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs font-extrabold text-white text-center outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black uppercase tracking-wider text-slate-405 block mb-1">Duration (Min)</label>
+                    <input
+                      type="number"
+                      value={slotDuration}
+                      onChange={(e) => setSlotDuration(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="w-full px-3 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs font-extrabold text-white text-center"
+                    />
+                  </div>
+                </div>
+              ) : (
                 <div>
                   <label className="text-[10px] font-black uppercase tracking-wider text-slate-405 block mb-1">Total Meetings</label>
                   <input
                     type="number"
                     value={numMeetings}
                     onChange={(e) => setNumMeetings(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-full px-3 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs font-extrabold text-white text-center outline-none"
+                    className="w-full px-3 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs font-extrabold text-white outline-none"
                   />
                 </div>
+              )}
+
+              {showTiming && (
                 <div>
-                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-405 block mb-1">Duration (Min)</label>
-                  <input
-                    type="number"
-                    value={slotDuration}
-                    onChange={(e) => setSlotDuration(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-full px-3 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs font-extrabold text-white text-center"
-                  />
+                  <div className="flex items-center justify-between bg-slate-900/65 py-2 px-3 rounded-lg border border-white/5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">Exclude Breaks?</span>
+                    <button
+                      type="button"
+                      onClick={() => setIncludeBreaks(!includeBreaks)}
+                      className={`px-3 py-1 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${
+                        includeBreaks ? "bg-amber-600/25 border border-amber-500/30 text-amber-300" : "bg-white/5 border border-white/10 text-slate-400"
+                      }`}
+                    >
+                      {includeBreaks ? "Breaks On" : "No Breaks"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between bg-slate-900/65 py-2 px-3 rounded-lg border border-white/5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">Show Time & Duration?</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowTiming(!showTiming)}
+                    className={`px-3 py-1 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${
+                      showTiming ? "bg-indigo-600/25 border border-indigo-500/30 text-indigo-300" : "bg-white/5 border border-white/10 text-slate-400"
+                    }`}
+                  >
+                    {showTiming ? "Timing On" : "No Timing"}
+                  </button>
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between bg-slate-900/65 py-2 px-3 rounded-lg border border-white/5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">Exclude Breaks?</span>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">Signature Column?</span>
                   <button
                     type="button"
-                    onClick={() => setIncludeBreaks(!includeBreaks)}
+                    onClick={() => setIncludeSignature(!includeSignature)}
                     className={`px-3 py-1 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${
-                      includeBreaks ? "bg-amber-600/25 border border-amber-500/30 text-amber-300" : "bg-white/5 border border-white/10 text-slate-400"
+                      includeSignature ? "bg-indigo-600/25 border border-indigo-500/30 text-indigo-300" : "bg-white/5 border border-white/10 text-slate-400"
                     }`}
                   >
-                    {includeBreaks ? "Breaks On" : "No Breaks"}
+                    {includeSignature ? "Signature On" : "No Signature"}
                   </button>
                 </div>
               </div>
 
-              {includeBreaks && (
+              {showTiming && includeBreaks && (
                 <div className="animate-fade-in">
                   <label className="text-[10px] font-black uppercase tracking-wider text-slate-450 block mb-1">Break Duration (Minutes)</label>
                   <input
@@ -1007,16 +1082,18 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                 </div>
               )}
 
-              <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-405 block mb-1">Roster Start Time</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 10:00 AM"
-                  value={dayStartTime}
-                  onChange={(e) => setDayStartTime(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs font-bold text-white outline-none"
-                />
-              </div>
+              {showTiming && (
+                <div className="animate-fade-in">
+                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-405 block mb-1">Roster Start Time</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 10:00 AM"
+                    value={dayStartTime}
+                    onChange={(e) => setDayStartTime(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs font-bold text-white outline-none"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -1343,6 +1420,11 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                                   {col}
                                 </th>
                               ))}
+                              {includeSignature && (
+                                <th className="px-3.5 py-2.5 font-bold text-slate-300 w-[140px]">
+                                  Signature
+                                </th>
+                              )}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-white/5 text-slate-200">
@@ -1357,9 +1439,11 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                                   <td className="px-3.5 py-3 font-extrabold text-white">
                                     <div className="space-y-0.5">
                                       <span>{meet.targetPartner}</span>
-                                      <span className="block text-[10px] text-indigo-400 font-medium font-sans">
-                                        {meet.timeSlot}
-                                      </span>
+                                      {showTiming && (
+                                        <span className="block text-[10px] text-indigo-400 font-medium font-sans">
+                                          {meet.timeSlot}
+                                        </span>
+                                      )}
                                     </div>
                                   </td>
 
@@ -1381,6 +1465,12 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                                       {decodeAttribs[col] || meet[col as keyof B2BMeetingRow] || "-"}
                                     </td>
                                   ))}
+
+                                  {includeSignature && (
+                                    <td className="px-3.5 py-3 w-[140px] vertical-middle">
+                                      <div className="border-b border-dashed border-slate-600 h-4 w-full opacity-60"></div>
+                                    </td>
+                                  )}
                                 </tr>
                               );
                             })}
@@ -1515,64 +1605,78 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                 : "";
               const companyActiveColumns = getCompanyActiveColumns(compMeetings);
               
-              // Dynamic sizes calculation within map() to ensure single A4 page fit
+              // Dynamic sizes calculation within map() to ensure single A4 page fit and optimize the whole space
               const mCount = compMeetings.length;
-              let paddingClass = "p-12";
-              let headerBorderClass = "border-b-4 border-slate-950 pb-4 mb-8";
-              let mainTitleSizeClass = "text-3xl";
-              let badgePaddingClass = "px-3 py-1.5 text-xs";
-              let infoWrapperClass = "p-4 mb-6";
+              let paddingClass = "p-[15mm]";
+              let headerBorderClass = "border-b-4 border-slate-950 pb-3 mb-6";
+              let mainTitleSizeClass = "text-3xl font-black";
+              let badgePaddingClass = "px-3.5 py-1.5 text-xs font-black";
+              let infoWrapperClass = "p-4.5 mb-6 border border-slate-200 bg-slate-50";
               let infoTitleClass = "text-[10px]";
-              let companyNameTextClass = "text-xl";
+              let companyNameTextClass = "text-2xl font-black";
               
-              let tablePaddingClass = "px-4 py-3";
-              let tableHeaderClass = "bg-slate-200 text-slate-900 font-black border-b-2 border-slate-950";
-              let tableFontSizeClass = "text-xs";
-              let targetPartnerSizeClass = "text-[13px]";
-              let timeSlotSizeClass = "text-[10px]";
-              
-              if (mCount > 15) {
-                paddingClass = "p-4";
+              let tablePaddingClass = "px-4.5 py-3.5";
+              let tableHeaderClass = "bg-slate-200 text-slate-900 font-extrabold border-b-2 border-slate-950";
+              let tableFontSizeClass = "text-sm";
+              let targetPartnerSizeClass = "text-[15px] font-extrabold";
+              let timeSlotSizeClass = "text-xs font-bold";
+
+              if (mCount > 18) {
+                paddingClass = "p-[8mm]";
                 headerBorderClass = "border-b-2 border-slate-950 pb-1.5 mb-2";
-                mainTitleSizeClass = "text-lg";
-                badgePaddingClass = "px-2 py-0.5 text-[9px]";
-                infoWrapperClass = "p-2 mb-3";
+                mainTitleSizeClass = "text-base font-extrabold";
+                badgePaddingClass = "px-2 py-0.5 text-[9px] font-bold";
+                infoWrapperClass = "p-2 mb-2.5 border border-slate-200 bg-slate-50";
                 infoTitleClass = "text-[8px]";
-                companyNameTextClass = "text-sm";
+                companyNameTextClass = "text-sm font-extrabold";
                 
                 tablePaddingClass = "px-2.5 py-1.5";
-                tableHeaderClass = "bg-slate-100 text-slate-900 font-extrabold border-b border-slate-800";
-                tableFontSizeClass = "text-[9px]";
-                targetPartnerSizeClass = "text-[10.5px]";
-                timeSlotSizeClass = "text-[8px]";
-              } else if (mCount > 10) {
-                paddingClass = "p-6";
-                headerBorderClass = "border-b-2 border-slate-950 pb-2 mb-4";
-                mainTitleSizeClass = "text-xl";
-                badgePaddingClass = "px-2.5 py-1 text-[10px]";
-                infoWrapperClass = "p-3 mb-4";
-                infoTitleClass = "text-[9px]";
-                companyNameTextClass = "text-base";
+                tableHeaderClass = "bg-slate-100 text-slate-900 font-bold border-b border-slate-800";
+                tableFontSizeClass = "text-[9.5px]";
+                targetPartnerSizeClass = "text-[11px] font-bold";
+                timeSlotSizeClass = "text-[8px] font-medium";
+              } else if (mCount > 13) {
+                paddingClass = "p-[10mm]";
+                headerBorderClass = "border-b-2 border-slate-950 pb-2 mb-3";
+                mainTitleSizeClass = "text-lg font-black";
+                badgePaddingClass = "px-2.5 py-1 text-[10px] font-black";
+                infoWrapperClass = "p-3 mb-3 border border-slate-200 bg-slate-50";
+                infoTitleClass = "text-[8.5px]";
+                companyNameTextClass = "text-base font-black";
                 
                 tablePaddingClass = "px-3 py-2";
-                tableHeaderClass = "bg-slate-150 text-slate-900 font-black border-b-2 border-slate-900";
-                tableFontSizeClass = "text-[10px]";
-                targetPartnerSizeClass = "text-[11.5px]";
-                timeSlotSizeClass = "text-[9px]";
-              } else if (mCount > 6) {
-                paddingClass = "p-8";
-                headerBorderClass = "border-b-2 border-slate-950 pb-3 mb-5";
-                mainTitleSizeClass = "text-2xl";
-                badgePaddingClass = "px-2.5 py-1 text-[11px]";
-                infoWrapperClass = "p-3.5 mb-5";
-                infoTitleClass = "text-[9.5px]";
-                companyNameTextClass = "text-lg";
+                tableHeaderClass = "bg-slate-100 text-slate-900 font-black border-b border-slate-900";
+                tableFontSizeClass = "text-[10.5px]";
+                targetPartnerSizeClass = "text-[12.5px] font-extrabold";
+                timeSlotSizeClass = "text-[9px] font-bold";
+              } else if (mCount > 9) {
+                paddingClass = "p-[12mm]";
+                headerBorderClass = "border-b-2 border-slate-950 pb-2.5 mb-4";
+                mainTitleSizeClass = "text-xl font-black";
+                badgePaddingClass = "px-3 py-1 text-[11px] font-black";
+                infoWrapperClass = "p-3.5 mb-4 border border-slate-200 bg-slate-50";
+                infoTitleClass = "text-[9px]";
+                companyNameTextClass = "text-lg font-black";
                 
                 tablePaddingClass = "px-3.5 py-2.5";
-                tableHeaderClass = "bg-slate-250 text-slate-900 font-bold border-b border-slate-900";
-                tableFontSizeClass = "text-[11px]";
-                targetPartnerSizeClass = "text-[12px]";
-                timeSlotSizeClass = "text-[9.5px]";
+                tableHeaderClass = "bg-slate-150 text-slate-900 font-black border-b border-slate-900";
+                tableFontSizeClass = "text-[11.5px]";
+                targetPartnerSizeClass = "text-[13.5px] font-extrabold";
+                timeSlotSizeClass = "text-[10px] font-bold";
+              } else if (mCount > 5) {
+                paddingClass = "p-[14mm]";
+                headerBorderClass = "border-b-2 border-slate-950 pb-3 mb-5";
+                mainTitleSizeClass = "text-2xl font-black";
+                badgePaddingClass = "px-3.5 py-1 text-[11.5px] font-black";
+                infoWrapperClass = "p-4 mb-5 border border-slate-200 bg-slate-50";
+                infoTitleClass = "text-[9.5px]";
+                companyNameTextClass = "text-xl font-black";
+                
+                tablePaddingClass = "px-4 py-3";
+                tableHeaderClass = "bg-slate-200 text-slate-900 font-black border-b border-slate-950";
+                tableFontSizeClass = "text-[12.5px]";
+                targetPartnerSizeClass = "text-[14px] font-extrabold";
+                timeSlotSizeClass = "text-[11px] font-bold";
               }
               
               return (
@@ -1587,48 +1691,30 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                     <div className={`${headerBorderClass} flex justify-between items-start`}>
                       <div>
                         <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 font-mono">
-                          {title}
+                          {company.role} Meeting Schedule
                         </span>
                         <h2 className={`${mainTitleSizeClass} font-black text-slate-950 uppercase tracking-tight mt-1`}>
-                          {company.role} Meeting Itinerary
+                          {title}
                         </h2>
                       </div>
-                      
-                      {/* Standard badge */}
-                      <span className={`${badgePaddingClass} rounded text-white font-black font-mono tracking-wider uppercase ${
-                        isExhibitor ? "bg-emerald-600" : "bg-amber-600"
-                      }`}>
-                        {company.role} Schedule
-                      </span>
                     </div>
 
                     {/* Participant Details Row */}
-                    <div className={`bg-slate-100 ${infoWrapperClass} rounded-lg border border-slate-200 flex justify-between items-center`}>
-                      <div>
-                        <div className={`${infoTitleClass} uppercase font-bold text-slate-500 font-mono`}>
-                          Assigned Organization Name:
-                        </div>
-                        <div className={`${companyNameTextClass} font-extrabold text-slate-900 mt-1 uppercase font-sans`}>
-                          {company.companyName}
-                        </div>
+                    <div className={`${infoWrapperClass} rounded-lg flex flex-col items-center justify-center text-center`}>
+                      <div className={`${companyNameTextClass} font-black text-slate-900 uppercase tracking-tight`}>
+                        {company.companyName}
                       </div>
                       {isExhibitor && fixedTable ? (
-                        <div className="text-right">
-                          <div className={`${infoTitleClass} uppercase font-bold text-slate-500 font-mono`}>
-                            Assigned Fixed Table:
-                          </div>
-                          <div className={`${companyNameTextClass} font-black text-indigo-700 mt-1 uppercase font-mono`}>
-                            {fixedTable}
-                          </div>
+                        <div className="mt-1">
+                          <span className="text-xs sm:text-sm font-black text-indigo-700 uppercase font-mono">
+                            Table number: {fixedTable}
+                          </span>
                         </div>
                       ) : (
-                        <div className="text-right">
-                          <div className={`${infoTitleClass} uppercase font-bold text-slate-500 font-mono`}>
-                            Meeting Locations:
-                          </div>
-                          <div className="text-xs font-bold text-amber-700 mt-1 uppercase font-sans">
-                            Mobile (Moves per meeting)
-                          </div>
+                        <div className="mt-1">
+                          <span className="text-[10px] sm:text-xs font-bold text-amber-700 uppercase font-mono">
+                            Meeting Locations: Mobile (Moves per meeting)
+                          </span>
                         </div>
                       )}
                     </div>
@@ -1648,6 +1734,11 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                               {col}
                             </th>
                           ))}
+                          {includeSignature && (
+                            <th className={`border border-slate-300 ${tablePaddingClass} font-extrabold text-slate-700 uppercase w-[140px]`}>
+                              Signature
+                            </th>
+                          )}
                         </tr>
                       </thead>
                       
@@ -1663,9 +1754,11 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                               <td className={`border border-slate-300 ${tablePaddingClass} font-extrabold text-slate-950`}>
                                 <div className="space-y-0.5">
                                   <span className={targetPartnerSizeClass}>{meet.targetPartner}</span>
-                                  <span className={`block ${timeSlotSizeClass} font-bold text-slate-500 font-mono`}>
-                                    {meet.timeSlot}
-                                  </span>
+                                  {showTiming && (
+                                    <span className={`block ${timeSlotSizeClass} font-bold text-slate-500 font-mono`}>
+                                      {meet.timeSlot}
+                                    </span>
+                                  )}
                                 </div>
                               </td>
 
@@ -1681,23 +1774,18 @@ export default function B2BAutomation({ sheetId, onBack, onSaveCompleted }: B2BA
                                   {decodeAttribs[col] || meet[col as keyof B2BMeetingRow] || "-"}
                                 </td>
                               ))}
+                              
+                              {includeSignature && (
+                                <td className={`border border-slate-300 ${tablePaddingClass} vertical-middle w-[140px]`}>
+                                  <div className="border-b border-dashed border-slate-400 h-5 w-full opacity-60"></div>
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
                       </tbody>
                     </table>
                   </div>
-
-                  {/* Standard page bottom footer details */}
-                  <div className="border-t-2 border-slate-200 pt-3 text-[10px] font-mono text-slate-400 flex justify-between items-center bg-white">
-                    <span>
-                      Matchmaking generated dynamically via **Desire Events B2B Automator**
-                    </span>
-                    <span className="font-bold">
-                      Page 1 of 1
-                    </span>
-                  </div>
-
                 </div>
               );
             })}
